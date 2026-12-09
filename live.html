@@ -156,6 +156,13 @@ img.lg{object-fit:contain;border-radius:0}.lg.md{width:32px;height:32px;font-siz
 .tabs button.on svg{animation:pop .35s cubic-bezier(.2,1.6,.4,1)}.tabs button{transition:color .2s}
 .seg button{transition:color .2s,border-color .2s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* v4: the page is a fixed shell; only the content scrolls, so the header and tab bar never drift */
+html,body{height:100%;overflow:hidden}
+#app{position:fixed;top:0;left:0;right:0;bottom:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+.qb{display:flex;justify-content:center;padding:14px 0;border-bottom:.5px solid var(--sep);animation:rise .34s both}.qb span{background:#fff;color:#000;font-weight:700;font-size:14px;border-radius:999px;padding:5px 13px;letter-spacing:-.01em}
+.pi .l1.g,.ph .l1.g{color:var(--mu)}
+.pi .tg{color:var(--acc);font-weight:600;font-size:15px;margin-top:6px}
 </style></head><body>
 <div class="hd" id="hd"></div><div id="app"></div><div id="tabs"></div><div id="ov"></div><div id="ban"></div>
 <script>
@@ -375,7 +382,7 @@ const typo = (r, s) => { if (r() < .5) s = s.toLowerCase(); if (r() < .12) s = s
 function fill(s, v, r){ return s.replace(/\{(\w+)\}/g, (m, k) => k === 'FOOD' ? pick(r, FOOD) : k === 'FOOD2' ? pick(r, FOOD2) : v[k] != null ? v[k] : m); }
 // a thread for a play, a performance or a game
 function thread(id, kind, v, heat, teams){
-  const r = rng('t' + id), n = clamp(Math.round(5 + heat * 1.4 + r() * 4), 4, 18), out = [];
+  const r = rng('t' + id), n = clamp(Math.round(9 + heat * 2.6 + r() * 6), 7, 34), out = [];
   const lines = []; const add = (k, w) => { for (let i = 0; i < w; i++) lines.push(k); };
   if (v.cats) v.cats.forEach(([k, w]) => add(k, w));
   else if (kind === 'perf') { if (v.good) add('perfGood', 7); else { add('perfBad', 7); if (v.FGA >= 6 && v.FGM / v.FGA < .4) add('perfBadFG', 3); if (v.TO >= 3) add('perfBadTO', 3); } }
@@ -385,12 +392,12 @@ function thread(id, kind, v, heat, teams){
   for (let i = 0; i < n; i++) {
     let cat = SAY[pick(r, lines)] || SAY.game, raw = pick(r, cat), tries = 0; while (used.has(raw) && tries++ < 12) { cat = SAY[pick(r, lines)] || SAY.game; raw = pick(r, cat); } if (used.has(raw)) continue; used.add(raw);
     const p = person(id + ':' + i, teams), txt = typo(r, fill(raw, v, r));
-    const up = Math.max(1, Math.round(Math.pow(r(), 2.2) * (heat * 30 + 40))) , reps = r() < .35 ? Math.max(1, Math.round(Math.pow(r(), 2) * up * .6)) : 0;
-    const ago = /d$/.test(v.ago || '') ? v.ago : (r() < .7 ? (1 + Math.floor(r() * 50)) + 'm' : (1 + Math.floor(r() * 5)) + 'h'); out.push({ id: id + ':' + i, p, txt, up, reps, ago, d: Math.round(3 + Math.pow(r(), 2.3) * 1400) });
+    const up = Math.max(1, Math.round(Math.pow(r(), 2.2) * (heat * 30 + 40))) , reps = r() < .5 ? Math.max(1, Math.round(Math.pow(r(), 2) * up * .6)) : 0;
+    const ago = /d$/.test(v.ago || '') ? v.ago : (r() < .7 ? (1 + Math.floor(r() * 50)) + 'm' : (1 + Math.floor(r() * 5)) + 'h'); out.push({ id: id + ':' + i, p, txt, up, reps, ago, d: Math.round(2 + Math.pow(r(), 2.2) * 540) });
   }
   return out.sort((a, b) => b.up - a.up);
 }
-const replies = (c, teams) => { const r = rng('r' + c.id), n = Math.min(c.reps, 3 + Math.floor(r() * 3)); return Array.from({ length: n }, (_, i) => ({ id: c.id + 'r' + i, p: person(c.id + 'r' + i, teams), txt: typo(r, pick(r, SAY.reply)), up: Math.max(1, Math.round(r() * c.up * .3)), reps: 0, d: (c.d || 0) + 15 + Math.round(r() * 240) })); };
+const replies = (c, teams) => { const r = rng('r' + c.id), n = Math.min(c.reps, 3 + Math.floor(r() * 3)); return Array.from({ length: n }, (_, i) => ({ id: c.id + 'r' + i, p: person(c.id + 'r' + i, teams), txt: typo(r, pick(r, SAY.reply)), up: Math.max(1, Math.round(r() * c.up * .3)), reps: 0, d: (c.d || 0) + 6 + Math.round(Math.pow(r(), 1.5) * 110) })); };
 
 // =====================================================================================================
 // Plays: every play gets a score out of 10, a headline, the player's line at that moment and one fact.
@@ -402,7 +409,7 @@ const RAR = [['Common', 0, '#8E8E93', '#2c2c2e', '#1c1c1e'], ['Uncommon', 4, '#3
 const rarOf = s => { let k = 0; RAR.forEach((x, i) => { if (s >= x[1]) k = i; }); return k; };
 const tierH = s => { const x = RAR[rarOf(s)]; return `<span class="tier" style="background:${x[3]};color:${x[2]}">${x[0]}</span>`; };
 const vee = s => `<span class="rtg"><span class="vee">▽</span>${(+s).toFixed(1)}</span>`;
-const whoOf = t => t.split(/ (?:made|missed|defensive rebound|offensive rebound|shooting foul|personal foul|offensive foul|pushing foul|lost ball|bad pass|traveling|gains possession|layup blocked|dunk blocked|\d+-foot)/)[0].trim();
+const whoOf = t => /^Out of bounds last touched by /.test(t) ? t.replace(/^Out of bounds last touched by /, '').trim() : t.split(/ (?:made|missed|defensive rebound|offensive rebound|shooting foul|personal foul|offensive foul|pushing foul|lost ball|bad pass|traveling|gains possession|layup blocked|dunk blocked|\d+-foot)/)[0].trim();
 function pidByName(n, tids){ if (!n) return null; const low = n.toLowerCase(); let p = PLIST.find(x => x.name.toLowerCase() === low && (!tids || tids.includes(x.tid))); if (p) return p; const m = /^([a-z])\.\s+(.+)$/i.exec(n); if (m) p = PLIST.find(x => (!tids || tids.includes(x.tid)) && x.name.toLowerCase().endsWith(' ' + m[2].toLowerCase()) && x.name[0].toLowerCase() === m[1].toLowerCase()); return p || null; }
 const ptsOf = t => /\bmade\b/.test(t) ? (/free throw/.test(t) ? 1 : /3PT/.test(t) ? 3 : 2) : 0;
 // raw plays from the mod -> {p, t, txt, tm, rs, hs} with the score filled in on every play
@@ -426,15 +433,18 @@ function enrich(list, g, reg, box){
   reg = reg || 4; list = fillScores(list.map(x => Object.assign({}, x)), g);
   const out = []; const streak = {}, threes = {}, run = { tm: null, a: 0, b: 0 }; let prs = null, phs = null;
   // who's who in the box score, by full and short name
-  const bx = {}; if (box && box.road) [box.road, box.home].forEach(sd => (sd.players || []).forEach(p => { const v = { pts: p.pts || 0, tpm: p.tpm || 0, ast: p.ast || 0, tid: sd.id, id: p.id, n: p.n }; bx[p.n] = v; if (p.s) bx[p.s] = v; }));
+  const bx = {}; if (box && box.road) [box.road, box.home].forEach(sd => (sd.players || []).forEach(p => { const v = { pts: p.pts || 0, tpm: p.tpm || 0, ast: p.ast || 0, blk: p.blk || 0, stl: p.stl || 0, tid: sd.id, id: p.id, n: p.n }; bx[p.n] = v; if (p.s) bx[p.s] = v; }));
   const ckey = {}; const canon = n => { if (!n) return n; if (ckey[n] != null) return ckey[n]; const B = bx[n]; let k = B ? 'b' + B.id : null; if (!k) { const pp = pidByName(n, [g.road, g.home]); k = pp ? 'b' + pp.pid : n; } return ckey[n] = k; };
   const P = list.map(pl => { const t = pl.txt; const who = whoOf(t);
     return { who, made: /\bmade\b/.test(t), three: /3PT/.test(t), dunk: /dunk/i.test(t), lay: /layup/.test(t), ftt: /free throw/.test(t), blk: /blocked by/.test(t), stl: /steals\)/.test(t), to: /turnover/.test(t), orb: /offensive rebound/.test(t), drb: /defensive rebound/.test(t), sfoul: /shooting foul/.test(t), miss: /\bmissed\b/.test(t),
       ft: +((/(\d+)-foot/.exec(t) || [])[1] || 0), ast: (/\(([^)]+) assists?\)/.exec(t) || [])[1] || null, stealer: (/\(([^)]+) steals\)/.exec(t) || [])[1] || null, blocker: (/blocked by (.+)$/.exec(t) || [])[1] || null }; });
-  P.forEach(q => { q.wk = canon(q.who); q.ak = q.ast ? canon(q.ast) : null; });
+  P.forEach((q, i) => { const t = list[i].txt; q.oob = /^Out of bounds/.test(t); q.gains = /gains possession/.test(t);
+    q.mk = /^(End of|Start of)/.test(t) ? (/^Start/.test(t) ? 'start' : 'end') : (q.gains && i === list.findIndex(y => y.p === list[i].p) && list[i].p === 1 && list[i].t >= (list[0].t || 0) - 1 ? 'start' : null);
+    q.victim = null; if (q.blk && q.blocker) { q.victim = q.who; q.who = q.blocker; } else if (q.stl && q.stealer) { q.victim = q.who; q.who = q.stealer; }
+    q.wk = canon(q.who); q.ak = q.ast ? canon(q.ast) : null; });
   const bxk = {}; for (const n in bx) bxk['b' + bx[n].id] = bx[n];
   // each player's points, threes and assists AFTER each play (to subtract from the box)
-  const after = new Array(list.length); { const acc = {}, Z = { pts: 0, tpm: 0, ast: 0 }; for (let i = list.length - 1; i >= 0; i--) { const q = P[i]; after[i] = { [q.wk]: Object.assign({}, acc[q.wk] || Z) }; if (q.ak) after[i][q.ak] = Object.assign({}, acc[q.ak] || Z); const _q = q, pp = ptsOf(list[i].txt); if (pp) { const a = acc[q.wk] || (acc[q.wk] = { pts: 0, tpm: 0, ast: 0 }); a.pts += pp; if (q.three && q.made) a.tpm++; } if (q.ak && q.made) { const a = acc[q.ak] || (acc[q.ak] = { pts: 0, tpm: 0, ast: 0 }); a.ast++; } } }
+  const after = new Array(list.length); { const acc = {}, Z = { pts: 0, tpm: 0, ast: 0, blk: 0, stl: 0 }; for (let i = list.length - 1; i >= 0; i--) { const q = P[i]; after[i] = { [q.wk]: Object.assign({}, acc[q.wk] || Z) }; if (q.ak) after[i][q.ak] = Object.assign({}, acc[q.ak] || Z); const _q = q, pp = ptsOf(list[i].txt); if (pp) { const a = acc[q.wk] || (acc[q.wk] = { pts: 0, tpm: 0, ast: 0 }); a.pts += pp; if (q.three && q.made) a.tpm++; } if (q.blk || q.stl) { const a = acc[q.wk] || (acc[q.wk] = { pts: 0, tpm: 0, ast: 0, blk: 0, stl: 0 }); if (q.blk) a.blk = (a.blk || 0) + 1; else a.stl = (a.stl || 0) + 1; } if (q.ak && q.made) { const a = acc[q.ak] || (acc[q.ak] = { pts: 0, tpm: 0, ast: 0 }); a.ast++; } } }
   const fwd = {};   // no box: count forward
   list.forEach((pl, i) => {
     const q = P[i], t = pl.txt, pts = ptsOf(t);
@@ -446,7 +456,7 @@ function enrich(list, g, reg, box){
     if (q.made && !q.ftt) { streak[q.wk] = (streak[q.wk] || 0) + 1; if (q.three) threes[q.wk] = (threes[q.wk] || 0) + 1; } else if (q.miss && !q.ftt) { streak[q.wk] = 0; if (q.three) threes[q.wk] = 0; }
     // the player's line right after this play
     let gp = 0, g3 = 0, ga = 0; const B = bxk[q.wk], A2 = after[i][q.wk] || { pts: 0, tpm: 0, ast: 0 };
-    if (B) { gp = B.pts - A2.pts; g3 = B.tpm - A2.tpm; } else { const f = fwd[q.wk] || (fwd[q.wk] = { pts: 0, tpm: 0, ast: 0 }); f.pts += pts; if (q.three && q.made) f.tpm++; gp = f.pts; g3 = f.tpm; }
+    let gb = 0, gs = 0; if (B) { gp = B.pts - A2.pts; g3 = B.tpm - A2.tpm; gb = B.blk - (A2.blk || 0); gs = B.stl - (A2.stl || 0); } else { const f = fwd[q.wk] || (fwd[q.wk] = { pts: 0, tpm: 0, ast: 0 }); f.pts += pts; if (q.three && q.made) f.tpm++; gp = f.pts; g3 = f.tpm; }
     if (q.ak && q.made) { const BA = bxk[q.ak], AA = after[i][q.ak] || { ast: 0 }; if (BA) ga = BA.ast - AA.ast; else { const f = fwd[q.ak] || (fwd[q.ak] = { pts: 0, tpm: 0, ast: 0 }); f.ast++; ga = f.ast; } }
     // what came right before: a steal (fastbreak), an offensive board (putback); right around it: a shooting foul and one free throw (and-one)
     const near = (j, sec) => j >= 0 && list[j].p === pl.p && Math.abs(list[j].t - pl.t) <= sec;
@@ -457,7 +467,8 @@ function enrich(list, g, reg, box){
       let fouled = false, fts = 0; for (let j = Math.max(0, i - 2); j < Math.min(list.length, i + 6); j++) { if (j === i || !near(j, 1)) continue; if (P[j].sfoul) fouled = true; if (P[j].ftt && P[j].wk === q.wk) fts++; }
       and1 = fouled && fts === 1;
     }
-    let s = q.made ? (q.dunk ? 5.2 : q.three ? 4.3 + Math.max(0, q.ft - 24) * .12 : q.lay ? 2.6 : q.ftt ? .9 : 2.9) : q.blk ? 4.6 : q.stl ? 3.9 : q.to ? 1.4 : q.orb || q.drb ? 1.1 : q.miss ? .7 : .6;
+    if (q.gains && !q.mk) q.stl = true;
+    let s = q.mk ? 0 : q.made ? (q.dunk ? 5.2 : q.three ? 4.3 + Math.max(0, q.ft - 24) * .12 : q.lay ? 2.6 : q.ftt ? .9 : 2.9) : q.blk ? 4.6 : q.stl ? 3.9 : q.to ? 1.4 : q.orb || q.drb ? 1.1 : q.miss ? .7 : .6;
     if (q.ast && q.made) s += .25; if (fast) s += .6; if (putback) s += .5; if (and1) s += .9;
     const late = pl.p >= reg && pl.t <= 120, ot = pl.p > reg, d = Math.abs(pl.rs - pl.hs);
     if (pl.p >= reg) s += .7; if (late) s += .9; if (ot) s += .9; if (pl.p >= reg - 1 && d <= 3 && (q.made || q.blk || q.stl)) s += .7; else if (d <= 6 && (q.made || q.blk || q.stl)) s += .3;
@@ -466,41 +477,51 @@ function enrich(list, g, reg, box){
     if (buzzer) s += pl.p < reg ? .8 : d <= 3 ? 1.2 : .15; if ((streak[q.wk] || 0) >= 3 && q.made) s += .35; if (run.tm === scorer && run.a >= 8) s += .35;
     const food = q.to && out.slice(-2).some(y => y.to || y.stl);
     out.push(Object.assign({}, pl, q, { food, i, pts, scorer, late, ot, lead, tie, ahead, dagger, buzzer, fast, selfSteal, putback, and1, s, corner: false,
-      runA: run.tm != null && run.tm === scorer ? run.a : 0, runB: run.b, runTm: run.tm, str: streak[q.wk] || 0, str3: threes[q.wk] || 0, gp, g3, ga }));
+      runA: run.tm != null && run.tm === scorer ? run.a : 0, runB: run.b, runTm: run.tm, str: streak[q.wk] || 0, str3: threes[q.wk] || 0, gp, g3, ga, gb, gs }));
   });
   // the last basket by the team that won, in the final seconds, from behind or tied, is the game-winner
   if (g.fin) { const w = g.rs > g.hs ? g.road : g.home; for (let i = out.length - 1; i >= 0; i--) { const x = out[i]; if (x.made && x.scorer === w && x.p >= reg && x.t <= 24) { const b4 = i ? out[i - 1] : null; const wasBehind = b4 ? (w === g.road ? b4.rs <= b4.hs : b4.hs <= b4.rs) : false; if (wasBehind) { x.winner = true; x.s += 2.4; } break; } if (x.made && x.scorer !== w) break; } }
-  out.forEach(x => { x.corner = isCorner(x); x.s = clamp(Math.round((x.s + (hash(x.txt + x.t) % 7) / 20) * 10) / 10, .3, 9.9); x.title = playTitle(x); x.tags = playTags(x, reg); x.facts = playFacts(x); x.fact = x.facts[0] || null; x.id = `${g.date}|${g.road}|${g.home}|${x.p}|${x.t}|${hash(x.txt) % 9999}`; x.g = gid(g); x.date = g.date; x.road = g.road; x.home = g.home; const P0 = bx[x.who] ? PL[bx[x.who].id] || pidByName(x.who, [g.road, g.home]) : pidByName(x.who, [g.road, g.home]); x.pid = P0 ? P0.pid : (bx[x.who] ? bx[x.who].id : null); x.tid = P0 ? P0.tid : bx[x.who] ? bx[x.who].tid : x.tm; });
+  out.forEach(x => { x.corner = isCorner(x); x.s = clamp(Math.round((x.s + (hash(x.txt + x.t) % 7) / 20) * 10) / 10, .3, 9.9); x.title = playTitle(x); x.tags = playTags(x); x.facts = playFacts(x); x.fact = x.facts[0] || null; x.id = `${g.date}|${g.road}|${g.home}|${x.p}|${x.t}|${hash(x.txt) % 9999}`; x.g = gid(g); x.date = g.date; x.road = g.road; x.home = g.home; const P0 = bx[x.who] ? PL[bx[x.who].id] || pidByName(x.who, [g.road, g.home]) : pidByName(x.who, [g.road, g.home]); x.pid = P0 ? P0.pid : (bx[x.who] ? bx[x.who].id : null); x.tid = P0 ? P0.tid : bx[x.who] ? bx[x.who].tid : x.tm; });
   return out;
 }
-// headlines, the way a broadcast would call them
+// headlines, the way a broadcast calls them: distance and shot, plus the moment when there is one
+const shotName = x => x.dunk ? 'dunk' : x.lay ? 'layup' : x.ftt ? 'free throw' : x.three ? `${x.ft ? x.ft + "' " : ''}three` : `${x.ft ? x.ft + "' " : ''}jumper`;
 function playTitle(x){
-  const pre = x.winner ? 'Game-winning ' : x.buzzer ? 'Buzzer-beating ' : x.ahead ? 'Go-ahead ' : x.dagger ? 'Dagger ' : x.tie && x.late ? 'Game-tying ' : '';
-  let core;
-  if (x.made && x.ftt) core = x.late && Math.abs(x.rs - x.hs) <= 4 ? 'Clutch free throw' : 'Free throw';
-  else if (x.made && x.dunk) core = x.putback ? 'Putback slam' : x.fast ? (x.selfSteal ? 'Steal and slam' : 'Fastbreak slam off the steal') : x.ast ? 'Alley-oop' : 'Slam';
-  else if (x.made && x.lay) core = x.putback ? 'Putback layup' : x.fast ? (x.selfSteal ? 'Steal and score' : 'Fastbreak layup off the steal') : x.ast ? 'Cut to the rim' : 'Drive layup';
-  else if (x.made && x.three) core = x.ft >= 30 ? 'Logo three' : x.str3 >= 3 ? 'Heat check three' : x.corner ? (x.ast ? 'Wide-open corner three' : 'Corner three') : x.ft >= 27 ? `${x.ft}' snipe` : x.fast ? 'Transition three' : !x.ast ? 'Pull-up three' : `${x.ft || 24}' three`;
-  else if (x.made) core = x.putback ? 'Putback' : x.ft <= 4 ? (x.ast ? 'Dump-off finish' : 'Hook shot') : x.ft <= 11 ? (x.ast ? 'Short jumper' : 'Floater') : x.ast ? (x.ft >= 18 ? 'Catch-and-shoot jumper' : 'Elbow jumper') : (x.ft >= 15 ? 'Pull-up jumper' : 'Turnaround jumper');
-  else if (x.blk) core = /dunk blocked/.test(x.txt) ? 'Dunk denied' : /layup blocked/.test(x.txt) ? 'Rejection at the rim' : 'Rejection';
-  else if (x.stl) core = 'Pickpocket';
-  else if (x.to) core = x.food ? 'Food fight' : 'Turnover';
-  else if (x.miss && x.ftt) core = 'Missed free throw';
-  else if (x.miss) core = x.lay || x.dunk ? 'Blown layup' : x.three ? 'Missed three' : 'Brick';
-  else if (x.orb) core = 'Offensive board'; else if (x.drb) core = 'Board'; else if (x.sfoul) core = 'Shooting foul';
-  else core = x.who === x.txt ? x.txt : (x.txt.replace(x.who, '').trim() || 'Play');
-  if (x.and1 && !x.ftt) core = 'And-one ' + core.charAt(0).toLowerCase() + core.slice(1).replace(/^drive /, '');
-  const t = pre ? pre + core.charAt(0).toLowerCase() + core.slice(1) : core; return t.charAt(0).toUpperCase() + t.slice(1);
+  if (x.mk) return x.txt;
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  if (x.oob) return 'Out of bounds';
+  if (x.blk) return 'Blocked ' + shotName(x);
+  if (x.stl) return 'Steal';
+  if (x.to) return x.food ? 'Food fight' : 'Turnover';
+  if (x.orb) return 'Offensive rebound'; if (x.drb) return 'Defensive rebound'; if (x.sfoul) return 'Shooting foul';
+  if (x.miss) return 'Missed ' + shotName(x);
+  if (!x.made) return x.who === x.txt ? x.txt : cap(x.txt.replace(x.who, '').trim() || 'Play');
+  if (x.ftt) return x.late && Math.abs(x.rs - x.hs) <= 4 ? 'Clutch free throw' : 'Free throw';
+  let core = x.three && x.corner ? 'corner three' : shotName(x);
+  if (x.putback) core = 'putback ' + core; else if (x.fast) core = 'fastbreak ' + core; else if (x.dunk && x.ast) core = 'alley-oop';
+  if (x.and1) core = 'and-one ' + core;
+  const pre = x.winner ? 'game-winning ' : x.buzzer ? 'buzzer-beating ' : x.ahead ? 'go-ahead ' : x.dagger ? 'dagger ' : x.tie && x.late ? 'game-tying ' : '';
+  return cap(pre + core);
 }
-function playTags(x, reg){ const q = x.p > reg ? '#overtime' : '#' + ['1st', '2nd', '3rd', '4th'][x.p - 1] + 'quarter', out = [];
-  if (x.winner) out.push('#gamewinner'); if (x.buzzer) out.push('#buzzerbeater'); if (x.dagger) out.push('#dagger'); if (x.lead) out.push('#leadchange'); if (x.tie) out.push('#tied'); if (x.and1) out.push('#andone'); if (x.fast) out.push('#fastbreak');
-  out.push(q); if (x.three && x.made) out.push(x.corner ? '#corner3' : '#three'); if (x.dunk && x.made) out.push('#slam'); if (x.blk) out.push('#block'); if (x.stl) out.push('#steal'); if (x.late) out.push('#clutch'); if (x.ast && x.made) out.push('#dime');
-  return out; }
-function playFacts(x){ const f = [];
+// tags like the app: only when the moment earns one
+function playTags(x){ if (x.mk) return []; const o = [];
+  if (x.winner) o.push('#gamewinner'); if (x.buzzer) o.push('#buzzerbeater'); if (x.dagger) o.push('#dagger'); if (x.ahead) o.push('#goahead'); else if (x.tie && x.late) o.push('#tied');
+  if (x.late && Math.abs(x.rs - x.hs) <= 5 && (x.made || x.blk || x.stl)) o.push('#clutch'); if (x.and1 && !x.ftt) o.push(x.dunk ? '#poster' : '#andone');
+  if (x.made && x.three && x.ft >= 28) o.push('#deep'); if (x.made && x.three && x.str3 >= 3) o.push('#heatcheck'); else if (x.made && x.str >= 5) o.push('#onfire');
+  if (x.made && x.gp >= 30) o.push('#bucketgetter'); if (x.fast && x.made) o.push('#fastbreak'); if (x.blk) o.push('#swat'); if (x.stl && x.s >= 4) o.push('#pickpocket'); if (x.food) o.push('#foodfight');
+  if (x.runA >= 10 && x.runA >= x.runB * 2 + 6) o.push('#run');
+  return o.slice(0, 4); }
+function playFacts(x){ const f = []; if (x.mk) return f;
   if (x.runA >= 8 && x.runA >= x.runB * 2 + 4) f.push(['🏃', `${T(x.runTm).ab} ${x.runA}-${x.runB} run`]);
   if (x.str3 >= 3 && x.three && x.made) f.push(['🎯', `${x.str3} straight threes`]); else if (x.str >= 4 && x.made && !x.ftt) f.push(['🔥', `${x.str} straight makes`]);
   if (x.gp >= 25 && x.made) f.push(['💼', `${x.gp} points tonight`]); if (x.g3 >= 5 && x.three && x.made) f.push(['💦', `${x.g3} threes tonight`]);
+  if (x.blk && x.gb >= 3) f.push(['🧱', `${x.gb} blocks tonight`]); if (x.stl && x.gs >= 3) f.push(['🧤', `${x.gs} steals tonight`]);
   return f; }
+// the line under the call: who did it and his numbers then (or, out of bounds, who touched it last)
+function subLine(x, nm){ if (x.oob) return 'Last touched by ' + nm; const a = [];
+  if (x.made && !x.blk && !x.stl) { a.push(`${x.gp} pt`); if (x.three && x.g3 >= 2) a.push(`${x.g3} threes`); }
+  else if (x.blk && x.gb) a.push(`${x.gb} blk`); else if (x.stl && x.gs) a.push(`${x.gs} stl`);
+  return nm + (a.length ? ' · ' + a.join(', ') : ''); }
 const statLine = x => { const a = []; if (x.made && !x.blk && !x.stl) { a.push(`${x.gp} pt`); if (x.three && x.g3 >= 2) a.push(`${x.g3} threes`); } return a.join(', '); };
 const qLabel = (p, reg) => p > (reg || 4) ? (p - (reg || 4) === 1 ? 'OT' : (p - (reg || 4)) + 'OT') : 'Q' + p;
 const clk = t => t >= 60 ? clock(t) : (Math.round(t * 10) / 10).toFixed(1);
@@ -516,7 +537,7 @@ const shortName = n => { const a = String(n || '').split(' '); return a.length >
 // the reactions count and the three most used emoji, like the app's reaction bar
 const REM = ['🔥', '🐐', '😭', '💀', '🥶', '🎯', '🧹', '😤', '🍿', '👑', '🤯', '😹'];
 function reacts(id, s){ const r = rng('x' + id), n = Math.round(Math.pow(s / 10, 2.2) * 900 + r() * 40), mine = U.react[id]; const em = []; while (em.length < 3) { const e = pick(r, REM); if (!em.includes(e)) em.push(e); } if (mine && !em.includes(mine)) em[2] = mine; return { n: n + (mine ? 1 : 0), em, mine }; }
-const ncom = (id, s) => { const r = rng('c' + id); return Math.round(Math.pow(s / 10, 2) * 560 + r() * 12); };
+const ncom = (id, s) => { const r = rng('c' + id); return Math.round(Math.pow(Math.max(.5, s) / 10, 1.5) * 900 + 25 + r() * 40); };
 
 // ---------------- your coins, streak and picks ----------------
 function streakState(){ const t = todayKey(), y = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })(); return { claimed: U.streak.last === t, next: U.streak.last === y || U.streak.last === t ? U.streak.n + (U.streak.last === t ? 0 : 1) : 1 }; }
@@ -742,7 +763,7 @@ const paint = (el, h) => { const t = document.createElement('div'); t.innerHTML 
 let rq = 0; function render(){ if (rq) return; rq = requestAnimationFrame(() => { rq = 0; try { draw(); } catch (e) { console.error(e); } }); }
 function draw(){
   document.documentElement.style.setProperty('--acc', U.accent); document.documentElement.style.setProperty('--acc2', U.accent + '2e');
-  const v = topV(); paint($('hd'), header(v));
+  UI._pv = new Set(); const v = topV(); paint($('hd'), header(v));
   const body = !paired() ? pairScreen() : v ? (v.v === 'game' ? vGame(v) : v.v === 'play' ? vPlay(v) : v.v === 'perf' ? vPerf(v) : v.v === 'team' ? vTeam(v) : v.v === 'me' ? vMe() : '') : UI.tab === 'games' ? vGames() : UI.tab === 'ranks' ? vRanks() : UI.tab === 'cards' ? vCards() : UI.tab === 'play' ? vPlayHub() : vHome();
   const vk = v ? v.v + ':' + (v.id || '') : 'tab:' + UI.tab;
   paint($('app'), `<div class="wrap" data-k="w-${esc(vk)}">${body}</div>`);
@@ -793,7 +814,7 @@ const TH = new Map();
 function threadM(id, kind, v, heat, teams){ const k = id + '#' + kind; let t = TH.get(k); if (!t) { t = thread(id, kind, v, heat, teams); TH.set(k, t); if (TH.size > 400) TH.delete(TH.keys().next().value); } return t; }
 function liveThread(id, kind, v, heat, teams){ const all = threadM(id, kind, v, heat, teams), age = ageOf(id), total = ncom(id, heat);
   const vis = age >= 1e8 ? all : all.filter(c => c.d <= age).map(c => Object.assign({}, c, { ago: agoS(age - c.d) }));
-  const n = age >= 1e8 ? total : Math.round(total * Math.min(1, Math.pow(age / 1500, .7))); return { list: vis, n: Math.max(vis.length, n) + (U.my[id] || []).length, live: age < 1500 }; }
+  const n = age >= 1e8 ? total : Math.round(total * Math.min(1, Math.pow(age / 420, .6))); return { list: vis, n: Math.max(vis.length, n) + (U.my[id] || []).length, live: age < 900 }; }
 function playVars(x){ const p = PL[x.pid] || { name: x.who }; const tm = x.runA >= 8 && x.runTm != null ? x.runTm : x.tid;
   return { cats: playCats(x), L: lastName(p.name) || 'him', F: (p.name || '').split(' ')[0], T: T(tm).name, O: T(tm === x.road ? x.home : x.road).name, N: x.g3 || 2, FT: x.ft || 15, A: x.ast ? lastName(x.ast) : 'him', RUN: `${x.runA}-${x.runB}`, ago: agoTxt(x.date, '') }; }
 const playThread = x => liveThread(x.id, 'play', playVars(x), x.s, [x.road, x.home]);
@@ -820,13 +841,19 @@ function commentsH(id, th, teams, title){
 
 // ---- rows ----
 // a play, laid out like the app: who, the score then, the call, his line, the assist, one fact, counts and the top reply
+const ordQ = p => { const r = regOf(); return p > r ? (p - r === 1 ? 'OT' : (p - r) + 'OT') : 'Q' + p; };
+function bannerH(x){ const t = x.mk === 'start' ? `Start of ${ordQ(x.p)}` : /Game/.test(x.txt || '') ? `Final · ${T(x.road).ab} ${x.rs}-${x.hs} ${T(x.home).ab}` : `End of ${ordQ(x.p)} · ${T(x.road).ab} ${x.rs}-${x.hs} ${T(x.home).ab}`; return `<div class="qb" data-k="q${esc(x.id || x.mk + x.p)}"><span>${esc(t)}</span></div>`; }
+// chronological plays -> with a banner at the start of every period
+function withBanners(E, keep){ const out = []; let prevP = null; E.forEach(x => { if (prevP != null && x.p !== prevP && !x.mk && !E.some(y => y.p === x.p && y.mk === 'start')) out.push({ mk: 'start', p: x.p, id: 'st' + x.g + x.p, road: x.road, home: x.home }); if (x.mk || keep(x)) out.push(x); prevP = x.p; });
+  return out.filter((x, i) => !(x.mk && out[i + 1] && out[i + 1].mk && x.mk === 'end' && out[i + 1].mk === 'end')); }
 function playItem(x){
-  const p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid }, th = playThread(x), top = th.list[0], r = reacts(x.id, x.s), age = ageOf(x.id), sl = statLine(x);
+  if (x.mk) return bannerH(x);
+  const p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid }, th = playThread(x), r = reacts(x.id, x.s), age = ageOf(x.id); const PV = UI._pv || (UI._pv = new Set()), top = th.list.find(c => !PV.has(c.txt)) || th.list[0]; if (top) PV.add(top.txt);
   const when = age < 1e8 ? agoS(age) : agoTxt(x.date, '');
   return `<div class="pi" data-a="play" data-v="${esc(x.id)}" data-k="p${esc(x.id)}"><div class="av">${face(Object.assign({}, p, { tid: x.tid }), 'width:62px;height:62px;font-size:20px')}</div><div class="c">
     <div class="top">${lg(x.road, 'xs')}<span class="sc">${x.rs}-${x.hs}</span>${lg(x.home, 'xs')}<span>${qLabel(x.p, regOf())} ${clk(x.t)}${when ? ' · ' + when : ''}</span><span class="rt">${vee(x.s)}</span></div>
-    <div class="ti">${esc(x.title)}</div><div class="l1">${esc(shortName(p.name))}${sl ? ' · ' + esc(sl) : ''}</div>
-    ${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}${x.fact ? `<div class="fx"><span>${x.fact[0]}</span> ${esc(x.fact[1])}</div>` : ''}
+    <div class="ti">${esc(x.title)}</div><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>
+    ${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}${x.fact ? `<div class="fx"><span>${x.fact[0]}</span> ${esc(x.fact[1])}</div>` : ''}${(x.tags || []).length ? `<div class="tg">${x.tags.slice(0, 3).map(t => esc(typeof t === 'string' ? t : t.t)).join(' ')}</div>` : ''}
     <div class="bar"><span>${IC.smile}${fmtK(r.n)}</span><span class="sp"></span><span>${IC.bubble}${fmtK(th.n)}</span><span>${IC.send}</span></div>
     ${top ? `<div class="rp">${IC.reply}${cavH(top.p, 24)}<span class="tx">${esc(top.txt)}</span></div>` : ''}</div></div>`;
 }
@@ -884,9 +911,9 @@ function gameHead(g, s){ const r = T(g.road), h = T(g.home); return `<div class=
 // game chat: while a game is live, people react to the plays as they happen
 function gameChat(g, s, b){
   const id = 'game|' + gid(g), teams = [g.road, g.home];
-  if (s.live && s.box) { const E = livePlaysE(), out = []; E.slice(-40).filter(x => x.s >= 2 || x.food || x.to).forEach(x => { const th = playThread(x); th.list.slice(0, x.s >= 6 ? 3 : 1).forEach(c => out.push(Object.assign({}, c, { id: 'gc' + c.id, d: (SEEN[x.id] || Date.now()) / 1000 + c.d }))); });
-    const now = Date.now() / 1000; const list = out.filter(c => c.d <= now).sort((a, b) => b.d - a.d).slice(0, 60).map(c => Object.assign(c, { ago: agoS(now - c.d), age0: null }));
-    return commentsH(id, { list, n: Math.round(list.length * 7.3) + 12, live: true }, teams, 'Game chat'); }
+  if (s.live && s.box) { const E = livePlaysE(), out = []; E.slice(-60).filter(x => !x.mk).forEach(x => { const th = playThread(x); th.list.slice(0, x.s >= 6 ? 6 : x.s >= 3.5 ? 4 : 2).forEach(c => out.push(Object.assign({}, c, { id: 'gc' + c.id, d: (SEEN[x.id] || Date.now()) / 1000 + c.d }))); });
+    const now = Date.now() / 1000; const list = out.filter(c => c.d <= now).sort((a, b) => b.d - a.d).slice(0, 80).map(c => Object.assign(c, { ago: agoS(now - c.d), age0: null }));
+    return commentsH(id, { list, n: Math.round(list.length * 23.7) + 140, live: true }, teams, 'Game chat'); }
   const blow = Math.abs((s.rs || 0) - (s.hs || 0)) >= 18, top = b ? perfsOf(b, Object.assign({}, g, { fin: true })).sort((a, c) => c.fps - a.fps)[0] : null, tp = top ? PL[top.pid] || { name: top.n } : PLIST.find(p => p.tid === g.home), tp2 = PLIST.find(p => p.tid === g.road);
   const th = liveThread(id + (s.pre ? '|pre' : ''), 'game', { L: tp ? lastName(tp.name) : 'him', L2: tp2 ? lastName(tp2.name) : 'other guy', T: T(g.home).name, O: T(g.road).name, D: Math.abs((s.rs || 0) - (s.hs || 0)), blowout: blow, close: s.fin && Math.abs((s.rs || 0) - (s.hs || 0)) <= 4, pre: !!s.pre, ago: agoTxt(g.date, '') }, s.fin ? 6 : 3, teams);
   return commentsH(id, th, teams, 'Game chat');
@@ -895,7 +922,7 @@ function vGame(v){
   const g = findGame(v.id), s = gState(g), b = boxOf(g); const G = Object.assign({}, g, s.fin && b ? { fin: true, rs: b.road.score, hs: b.home.score } : {});
   const segs = [['plays', 'Plays'], ['talk', 'Chat'], ['perf', 'Performances'], ['box', 'Box'], ['pick', 'Pick']];
   let body = '';
-  if (UI.gseg === 'plays') { const E = playsOf(g); const f = UI.pf === 'top' ? E.slice().sort((a, c) => c.s - a.s).slice(0, 20) : E.slice().reverse().filter(x => UI.pf === 'all' || x.s >= 3);
+  if (UI.gseg === 'plays') { const E = playsOf(g); const f = UI.pf === 'top' ? E.filter(x => !x.mk).sort((a, c) => c.s - a.s).slice(0, 20) : withBanners(E, x => UI.pf === 'all' || x.s >= 3).reverse();
     body = E.length ? `<div class="chips" style="margin-top:12px"><button class="${UI.pf === 'key' ? 'on' : ''}" data-a="pf" data-v="key">Key plays</button><button class="${UI.pf === 'top' ? 'on' : ''}" data-a="pf" data-v="top">Highest rated</button><button class="${UI.pf === 'all' ? 'on' : ''}" data-a="pf" data-v="all">Every play</button></div><div class="feed">${f.map(playItem).join('')}</div>${!s.live ? '<p class="mu sm" style="margin-top:10px">Hoop Land keeps the play-by-play of each game’s last few minutes. Games you watch live have every play.</p>' : ''}` : `<div class="empty">${s.pre ? `Tip-off ${esc(s.txt)}. Every play shows up here, rated, while this game is on in Hoop Land.` : s.live ? 'Plays show up here as the game goes.' : 'Loading…'}</div>`; }
   else if (UI.gseg === 'perf') { const ps = perfsOf(b, G); body = ps.length ? `<div class="feed">${ps.sort((a, c) => c.fps - a.fps).slice(0, 12).map(perfRow).join('')}</div>` : '<div class="empty">Performances show up once the game starts.</div>'; }
   else if (UI.gseg === 'talk') body = gameChat(g, s, b);
@@ -930,11 +957,11 @@ function playCats(x){ const c = [], add = (k, w) => c.push([k, w]), t = x.txt ||
 // ---- PLAY: one play, rated, with its live thread ----
 function vPlay(v){
   const f = findPlay(v.id); if (!f) return '<div class="empty">This play isn’t loaded right now.</div>'; const x = f.x, p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid };
-  const sl = statLine(x), th = x.facts ? playThread(x) : { list: [], n: 0 }, r = reacts(x.id, x.s), pfId = x.date + '|' + x.pid, age = ageOf(x.id);
+  const th = x.facts ? playThread(x) : { list: [], n: 0 }, r = reacts(x.id, x.s), pfId = x.date + '|' + x.pid, age = ageOf(x.id);
   return `<div class="ph"><div class="sc">${lg(x.road, 'md')}<span class="n">${x.rs}-${x.hs}</span>${lg(x.home, 'md')}<span class="q">${qLabel(x.p, regOf())} ${clk(x.t)}</span><span class="rt">${vee(x.s)}</span></div>
-    <div class="who">${face(Object.assign({}, p, { tid: x.tid }), 'width:76px;height:76px;font-size:24px')}<div style="min-width:0"><h1>${esc(x.title)}</h1><div class="l1">${esc(shortName(p.name))}${sl ? ' · ' + esc(sl) : ''}</div>${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}</div></div>
+    <div class="who">${face(Object.assign({}, p, { tid: x.tid }), 'width:76px;height:76px;font-size:24px')}<div style="min-width:0"><h1>${esc(x.title)}</h1><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}</div></div>
     ${(x.facts || []).length ? `<div class="facts">${x.facts.map(([e, t]) => `<div><span>${e}</span> ${esc(t)}</div>`).join('')}</div>` : ''}
-    <div class="tags">${(x.tags || []).map(t => `<span>${esc(typeof t === 'string' ? t : t.t)}</span>`).join('')}</div>
+    ${(x.tags || []).length ? `<div class="tags">${x.tags.map(t => `<span>${esc(typeof t === 'string' ? t : t.t)}</span>`).join('')}</div>` : ''}
     <p class="mu" style="font-size:15px;padding:4px 0 0">${esc(x.txt)}</p>
     ${x.pid != null ? `<button class="pbtn" data-a="perf" data-v="${esc(pfId)}">${esc(lastName(p.name))}’s game</button>` : ''}</div>
     <div class="rxl"><button class="cnt ${r.mine ? 'mine' : ''}" data-a="rx" data-v="${esc(x.id)}">${r.mine ? `<span class="em1">${r.mine}</span>` : IC.smile}${fmtK(r.n)}</button><span class="cnt">${IC.bubble}${fmtK(th.n)}</span><span class="sp"></span><span class="mu sm">${age < 1e8 ? agoS(age) + ' ago' : esc(dShort(x.date))} · ${fmtK(Math.round(r.n * 18))} views</span></div>
@@ -1022,9 +1049,9 @@ function sheetHtml(){
 }
 
 // ---------------- taps ----------------
-const push = v => { UI.sheet = null; UI.rxOpen = null; UI.sort = null; UI.stack.push(v); scrollTo(0, 0); render(); };
+const push = v => { UI.sheet = null; UI.rxOpen = null; UI.sort = null; UI.stack.push(v); $('app').scrollTop = 0; render(); };
 const A = {
-  tab: d => { UI.stack = []; UI.tab = d.v; LS.set('hll_tab', d.v); scrollTo(0, 0); render(); },
+  tab: d => { UI.stack = []; UI.tab = d.v; LS.set('hll_tab', d.v); $('app').scrollTop = 0; render(); },
   back: () => { UI.stack.pop(); UI.sort = null; render(); }, me: () => push({ v: 'me' }),
   game: d => { UI.gseg = 'plays'; UI.pf = 'key'; push({ v: 'game', id: d.v }); }, play: d => push({ v: 'play', id: d.v }), perf: d => push({ v: 'perf', id: d.v }), team: d => push({ v: 'team', id: +d.v }),
   player: d => { if (PL[d.v]) { UI.sheet = { t: 'player', pid: +d.v }; render(); } },
@@ -1064,7 +1091,7 @@ document.addEventListener('change', e => { if (e.target.dataset.ch === 'name') {
 document.addEventListener('input', e => { if (e.target.id === 'pair') UI.pairIn = e.target.value; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pair') A.pair(); if (e.key === 'Enter' && e.target.id === 'cin') A.post(); });
 // live threads fill in: redraw every few seconds while something is still coming in
-setInterval(() => { if (document.hidden || UI.sheet || !D) return; const v = topV(); const busy = anyLive() || (v && (v.v === 'play' || v.v === 'perf') && ageOf(v.id) < 1600); if (busy && !(document.activeElement && document.activeElement.id === 'cin' && document.activeElement.value)) render(); }, 3000);
+setInterval(() => { if (document.hidden || UI.sheet || !D) return; const v = topV(); const busy = anyLive() || (v && (v.v === 'play' || v.v === 'perf') && ageOf(v.id) < 700); if (busy && !(document.activeElement && document.activeElement.id === 'cin' && document.activeElement.value)) render(); }, 2000);
 
 // ---------------- start ----------------
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
