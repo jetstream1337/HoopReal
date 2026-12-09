@@ -98,8 +98,7 @@ img.lg{object-fit:contain;border-radius:0}.lg.md{width:32px;height:32px;font-siz
 'use strict';
 // =====================================================================================================
 // Hoop Land Live: a phone app for your Hoop Land league, built like a social sports app.
-// The data comes from the Hoop Land Fantasy app on your computer (it reads the game's Broadcast mod files)
-// over a direct PeerJS (WebRTC) link. Pair once with the 6-letter code shown on the computer.
+// The data comes straight from the Hoop Land Broadcast website that the mod shares from your computer.
 // =====================================================================================================
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -141,8 +140,9 @@ function seasonRating(p){ if (!p.gp) return 0; const fg = p.fg > 1 ? p.fg / 100 
 const rtCol = r => r >= 90 ? '#ff6b2b' : r >= 80 ? '#ffcc4d' : r >= 70 ? '#2BD96F' : r >= 55 ? '#5ac8fa' : '#8e8e93';
 const rtH = r => `<span class="rt" style="background:${rtCol(r)}">${r || '–'}</span>`;
 // team logos: Hoop Land's own logo files, sent by your computer (a colored badge until they arrive)
-const logoOf = id => (D && D.logos && D.logos[id]) || null;
-const lg = (id, cls) => { const t = T(id), src = logoOf(id); return src ? `<img class="lg ${cls || ''}" src="${esc(src)}" alt="${esc(t.ab)}">` : `<span class="lg ${cls || ''}" style="background:${esc(t.c1 || '#444')}">${esc(t.ab)}</span>`; };
+const logoOf = id => (D && D.logos && D.logos[id]) || (D && D.logoBase ? D.logoBase + id + '.png' : null);
+const lg = (id, cls) => { const t = T(id), src = logoOf(id); return src ? `<img class="lg ${cls || ''}" src="${esc(src)}" alt="${esc(t.ab)}" onerror="lgBad(this)" data-c="${esc(t.c1 || '#444')}">` : `<span class="lg ${cls || ''}" style="background:${esc(t.c1 || '#444')}">${esc(t.ab)}</span>`; };
+window.lgBad = el => { const s = document.createElement('span'); s.className = el.className; s.style.background = el.dataset.c || '#444'; s.textContent = el.alt; el.replaceWith(s); };
 const face = (p, st, badge) => `<span class="face" style="background:${esc(p.c)};${st || ''}">${esc(initials(p.name))}${badge !== false && p.tid != null ? `<span class="tb">${lg(p.tid, 'xs')}</span>` : ''}</span>`;
 const games = date => ((D && D.sched && D.sched[date]) || []).map(g => ({ date, road: g[0], home: g[1], rs: g[2], hs: g[3], fin: !!g[4], ot: g[5], key: g[6], type: g[7], hour: g[8], net: g[9] }));
 const curDate = () => (D && D.feed && D.feed.date) || '';
@@ -171,34 +171,78 @@ function playHeat(pl, prev, reg){
 }
 const heatH = h => `<span class="heat ${h >= 80 ? 'h' : h >= 60 ? 'm' : ''}">${h >= 80 ? '🔥 ' : ''}${h}</span>`;
 
-// ---------------- connection to the computer (PeerJS) ----------------
-const NET = { code: LS.get('hll_pair', ''), status: 'idle', peer: null, conn: null, bc: null, cid: null, err: '', boxes: LS.get('hll_boxes', {}), waitBox: {} };
-const useBC = () => LS.get('hlf_tx', '') === 'bc';
-const loadPeerJs = () => new Promise(res => { if (window.Peer) return res(true); const s = document.createElement('script'); s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s); });
-function onMsg(m){
-  if (m.t === 'snap') { const d = m.d; const keep = D && D.save === d.save ? D : {}; D = { logos: d.logos || keep.logos || null, save: d.save, lg: d.lg, saveName: d.saveName, feed: d.feed || keep.feed || null, sched: d.sched || keep.sched || {}, pl: d.pl || keep.pl, live: d.live, slate: d.slate, topic: d.topic, at: Date.now() }; NET.status = 'online'; NET.err = ''; build(); afterData(true); persist(); }
-  else if (m.t === 'feed') { if (!D) return; D.feed = m.feed; D.sched = m.sched || D.sched; build(); afterData(); persist(); }
-  else if (m.t === 'pl') { if (!D) return; D.pl = m.pl; build(); afterData(); persist(); }
-  else if (m.t === 'live') { if (!D) return; const old = D.live; D.live = m.live; D.slate = m.slate; liveAlerts(old, D.live, m.slate); render(); }
-  else if (m.t === 'box') { NET.boxes[m.key] = m.box || 'none'; if (m.box) { const g = findGame(m.box.date + '|' + m.box.road.id + '|' + m.box.home.id); poolAdd(boxPlaysE(g, m.box)); saveBoxes(); } render(); }
+// ---------------- connection to the Hoop Land Broadcast website ----------------
+// The mod shares the website at a public https link (it changes every time Hoop Land starts). The phone reads the
+// same data files the website reads. The website on your computer shows a 6-letter phone code and posts each new
+// link to a private ntfy.sh channel for that code, so the phone follows along without you pasting anything.
+const NET = { code: LS.get('hll_code', ''), site: LS.get('hll_site', ''), status: 'idle', err: '', boxes: LS.get('hll_boxes', {}), waitBox: {}, run: 0 };
+const paired = () => !!(NET.code || NET.site);
+const W = {};   // what the last script delivered
+window.HLB_SAVES = l => { W.saves = l; }; window.HLB_FEED = f => { W.feed = f; }; window.HLB_PLAYERS = d => { W.pl = d; }; window.HLB_LIVE = d => { W.live = d; }; window.HLB_SLATE = d => { W.slate = d; };
+window.HLB_GAME = g => { if (g && g.key) W.games = Object.assign(W.games || {}, { [g.key]: g }); }; window.HLB_SITEV = () => {}; window.HLB_SHARE = () => {}; window.HLB_DRAFT = () => {};
+let jsQ = Promise.resolve();
+function loadJs(src){ const run = () => new Promise(res => { const s = document.createElement('script'); s.src = src + (src.includes('?') ? '&' : '?') + 't=' + Date.now(); let fin = false; const done = ok => { if (fin) return; fin = true; s.remove(); res(ok); }; s.onload = () => done(true); s.onerror = () => done(false); setTimeout(() => done(false), 12000); document.head.appendChild(s); }); const p = jsQ.then(run); jsQ = p.catch(() => {}); return p; }
+const cleanSite = u => { u = String(u || '').trim(); const m = /https?:\/\/[^\s"'<>]+/i.exec(u); if (!m) return ''; try { const x = new URL(m[0]); return x.origin + '/'; } catch (e) { return ''; } };
+const base = () => NET.site;
+const topicOf = () => NET.code ? 'hll-' + NET.code.toLowerCase() : '';
+// the newest website link for our code (kept by ntfy for 12 hours; the website re-posts it while it's open)
+async function freshLink(){
+  if (!NET.code) return false;
+  try { const r = await fetch(`https://ntfy.sh/hll-link-${NET.code.toLowerCase()}/json?poll=1&since=12h`, { cache: 'no-store' }); if (!r.ok) return false;
+    const lines = (await r.text()).trim().split('\n').filter(Boolean); let url = '';
+    lines.forEach(l => { try { const m = JSON.parse(l); if (m.event === 'message' && m.message) url = cleanSite(m.message) || (m.message === 'off' ? 'off' : url); } catch (e) {} });
+    NET.closed = url === 'off'; if (url === 'off') return false;
+    if (url && url !== NET.site) { NET.site = url; LS.set('hll_site', url); return true; } return !!url;
+  } catch (e) { return false; }
+}
+const schedKey = () => `hll_sch_${D && D.save}_${D && D.lg}_${(D && D.feed && D.feed.year) || 0}`;
+function mergeSched(f){ if (!D) return; if (!D.sched || D.schedFor !== schedKey()) { D.sched = LS.get(schedKey(), D.sched || {}); D.schedFor = schedKey(); } (f.days || []).forEach(d => { if (d.date) D.sched[d.date] = (d.g || []).map(x => x.slice(0, 10)); }); LS.set(schedKey(), D.sched); }
+const fail = msg => { NET.status = 'offline'; NET.err = msg; render(); retry(); };
+async function connect(){
+  const my = ++NET.run; clearTimeout(retry.t);
+  if (!paired()) return; NET.status = 'connecting'; render();
+  if (NET.code) await freshLink(); if (my !== NET.run) return;
+  if (!NET.site) return fail('Open the Hoop Land Broadcast website on your computer while Hoop Land is running.');
+  W.saves = undefined; const ok = await loadJs(base() + 'saves.js'); if (my !== NET.run) return;
+  if (!ok || !Array.isArray(W.saves)) { if (NET.code && await freshLink() && my === NET.run) { W.saves = undefined; if (await loadJs(base() + 'saves.js') && Array.isArray(W.saves)) return start(my); }
+    return fail(NET.closed ? 'Hoop Land is closed on your computer. This connects again when you start it.' : NET.code ? 'Can’t reach your computer. Is Hoop Land open, with the website open on the computer?' : 'That website link isn’t working anymore. It changes every time Hoop Land starts: paste the new one.'); }
+  return start(my);
+}
+async function start(my){
+  const sv = W.saves[0]; if (!sv) return fail('Hoop Land is open but no save is loaded yet.');
+  const lg = (sv.leagues || []).includes(sv.last) ? sv.last : (sv.leagues || []).includes('pro') ? 'pro' : (sv.leagues || [])[0] || 'pro';
+  if (!D || D.save !== sv.id || D.lg !== lg) D = { save: sv.id, lg, saveName: sv.name, sched: {}, feed: null, pl: null };
+  D.saveName = sv.name; D.topic = topicOf(); D.logoBase = base() + `saves/${encodeURIComponent(sv.id)}/logos/${lg}_`; D.logos = null;
+  NET.status = 'online'; NET.err = ''; render(); poll(my);
+}
+async function poll(my){
+  let n = 0;
+  while (my === NET.run) {
+    const dir = base() + `saves/${encodeURIComponent(D.save)}/`;
+    try {
+      if (n % 3 === 0) { W.feed = undefined; const ok = await loadJs(dir + `feed_${D.lg}.js`); if (my !== NET.run) return;
+        if (!ok) { if (n % 9 === 0 || !D.feed) { NET.run++; return connect(); } }
+        else if (W.feed && W.feed.updated !== (D.feed && D.feed.updated)) { const f = W.feed; D.feed = f; mergeSched(f); build(); afterData(); persist(); } }
+      if (n % 10 === 0) { W.pl = undefined; if (await loadJs(dir + `players_${D.lg}.js`) && W.pl && W.pl.players) { const js = JSON.stringify(W.pl); if (js !== D.plJs) { D.pl = W.pl; D.plJs = js; build(); afterData(); persist(); } } }
+      W.live = undefined; W.slate = undefined; await loadJs(dir + `live_${D.lg}.js`); const lv = W.live || null; await loadJs(dir + `slate_${D.lg}.js`); const sl = W.slate && W.slate.games && W.slate.games.length ? W.slate : null;
+      if (my !== NET.run) return; const a = JSON.stringify(lv) + JSON.stringify(sl);
+      if (a !== NET.liveJs) { NET.liveJs = a; const old = D.live; D.live = lv; D.slate = sl; liveAlerts(old, lv, sl); if (lv) afterData(); else render(); }
+      if (NET.status !== 'online') { NET.status = 'online'; NET.err = ''; render(); }
+    } catch (e) {}
+    n++; await new Promise(r => setTimeout(r, document.hidden ? 15000 : 3000));
+  }
 }
 const saveBoxes = () => { clearTimeout(saveBoxes.t); saveBoxes.t = setTimeout(() => { const ks = Object.keys(NET.boxes).filter(k => typeof NET.boxes[k] === 'object').slice(-40); const o = {}; ks.forEach(k => o[k] = NET.boxes[k]); LS.set('hll_boxes', o); }, 2000); };
-let persistT = 0; function persist(){ clearTimeout(persistT); persistT = setTimeout(() => { if (D) { const s = Object.assign({}, D, { live: null, slate: null }); LS.set('hll_snap', s); } }, 1500); }
-function connect(){
-  const code = NET.code; if (!code) return; try { if (NET.peer) NET.peer.destroy(); if (NET.bc) NET.bc.close(); } catch (e) {}
-  NET.status = 'connecting'; render();
-  if (useBC()) { NET.cid = 'p' + Math.random().toString(36).slice(2); NET.bc = new BroadcastChannel('hlbcast-' + code); NET.bc.onmessage = ev => { const d = ev.data; if (d.to === NET.cid || d.to === '*') onMsg(d.m); }; NET.conn = { open: true, send: m => NET.bc.postMessage({ to: 'host', from: NET.cid, m }) }; NET.conn.send({ t: 'hi' }); return; }
-  loadPeerJs().then(ok => {
-    if (!ok) { NET.status = 'offline'; NET.err = 'No internet connection.'; render(); retry(); return; }
-    const peer = new Peer(); NET.peer = peer;
-    peer.on('open', () => { const c = peer.connect('hlbcast-' + code, { reliable: true }); NET.conn = c; let up = false; const t = setTimeout(() => { if (!up) { NET.status = 'offline'; render(); retry(); } }, 15000);
-      c.on('open', () => { up = true; clearTimeout(t); c.send({ t: 'hi' }); }); c.on('data', onMsg); c.on('close', () => { NET.status = 'offline'; render(); retry(); }); });
-    peer.on('error', e => { if (NET.peer !== peer) return; NET.status = 'offline'; NET.err = e.type === 'peer-unavailable' ? 'Your computer isn\'t online. Open Hoop Land Fantasy on it.' : 'Connection problem. Retrying…'; render(); retry(); });
-  });
+let persistT = 0; function persist(){ clearTimeout(persistT); persistT = setTimeout(() => { if (D) { const s = Object.assign({}, D, { live: null, slate: null, plJs: null }); LS.set('hll_snap', s); } }, 1500); }
+function retry(){ clearTimeout(retry.t); retry.t = setTimeout(() => { if (NET.status !== 'online' && paired()) connect(); }, 8000); }
+async function askBox(g){
+  if (!g.key || !D || NET.boxes[g.key] || NET.waitBox[g.key] > Date.now() - 8000 || NET.status !== 'online') return; NET.waitBox[g.key] = Date.now();
+  if (!/^[a-z]+_\d+_\d+_\d+$/.test(g.key)) return; const ok = await loadJs(base() + `saves/${encodeURIComponent(D.save)}/games/${g.key}.js`);
+  const b = W.games && W.games[g.key]; if (W.games) delete W.games[g.key];
+  if (!ok) return; NET.boxes[g.key] = b && (!b.date || b.date === g.date) ? b : 'none';
+  if (typeof NET.boxes[g.key] === 'object') { const gg = findGame(b.date + '|' + b.road.id + '|' + b.home.id); poolAdd(boxPlaysE(gg, b)); saveBoxes(); } render();
 }
-function retry(){ clearTimeout(retry.t); retry.t = setTimeout(() => { if (NET.status !== 'online' && NET.code) connect(); }, 7000); }
-const askBox = g => { if (!g.key || NET.boxes[g.key] || NET.waitBox[g.key] > Date.now() - 8000 || !NET.conn) return; NET.waitBox[g.key] = Date.now(); try { NET.conn.send({ t: 'box', key: g.key, date: g.date }); } catch (e) {} };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && NET.code && NET.status !== 'online') connect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && paired() && NET.status !== 'online') connect(); });
 
 // =====================================================================================================
 // The crowd: people who talk in the comments. Handles, fan badges and chatter are generated from the game,
@@ -234,19 +278,44 @@ function person(seed, teams){
 }
 // ---- what people say. Lowercase, typos, slang, some cussing, bets and fantasy sweats, food, the usual ----
 const SAY = {
-  three: ['{L} from the logo bro 😭', 'COOK {L} COOK', 'nah {L} is not human', 'he been cooking all night', '{L} said get off my court', 'thats a heat check and he made it lmao', 'bro shot that from the parking lot', 'SPLASH', 'IN YO FACE', 'who guarding {L}?? nobody??', 'my {L} over is looking real nice rn', 'give him the ball every possession idc', '{L} just disrespected the whole {O} bench', 'wet', 'ts was not even close to the line 💀', 'thats {N} threes I need one more bro', 'hes him', '{F} {L} the goat itl', 'and they left him open AGAIN', '{O} defense is a joke fr'],
-  dunk: ['BANGGGG', 'POSTERIZED 😭😭', 'somebody check on the defender', 'he tried to rip the rim off', 'AND ONE⁉️⁉️', 'that man is not from earth', 'thats going on a t shirt', 'nah call the cops', 'why would u jump with him', '{L} chose violence', 'OH MY GODDD', 'disrespectful as hell', 'rim still shaking', 'that was nasty', 'BRO JUMPED OUT THE GYM'],
-  block: ['GET THAT SHIT OUTTA HERE', 'sent it to the 5th row', 'NOT IN HIS HOUSE', 'he said no', 'rejected like my dm’s', 'block of the year', 'thats a volleyball spike', '{L} with the swat 🧹', 'dont bring that weak ass shot in here', 'GOODNIGHT'],
-  steal: ['pick pocket 🥷', 'he got robbed lmao', 'cookie jar', 'thats a turnover machine over there', '{L} quick hands fr', 'stole it and his lunch money', 'bro just took it'],
-  clutch: ['SOMEONE STOP US', 'DAGGER', 'ice in his veins 🥶', 'COLD BLOODED', 'game over pack it up', 'thats why u pay him', 'MVP MVP MVP', 'clutch gene activated', 'my heart cant take this', 'i was screaming in the library', 'who the goat who the goat', 'bro hit that with a hand in his face', 'OH MY GOD', 'call game', 'they fumbled the bag so hard'],
-  winner: ['GAME WINNER LETS GOOO', 'I KNEW IT I KNEW IT', 'cant believe that went in', 'just woke up my whole house', 'GAME 7 VIBES IN OCTOBER', 'THE GOAT', 'unreal. unreal.', 'tell the {O} to go home'],
-  miss: ['brick city', 'he gotta be on the other team payroll', 'my parlay died right there', 'shoot it again idc', 'ts a brick lol', 'he aint touching the rim all night', 'bro is 0 for the night', 'that hit the backboard and the scoreboard'],
-  ft: ['make ur free throws bro its free', 'that free throw was the only thing keeping my bet alive', 'he shooting free throws like hes scared of the rim'],
-  to: ['turnover #{N} somebody bench him', 'what was that pass 💀', 'he threw it to the cameraman', 'my guy dribbling like its his first time', 'fumbled'],
-  perfGood: ['{L} is that guy', 'BANGGGG MVP', 'hes insane top 3 {P} itl', 'he been carrying my fantasy team fr', 'Tell {T2} I need {X} more assists bro I thought ts was sweat free', 'In another life he droppes 40 in game 7', 'Yo this mf the goat 😹', 'the fact u got {R} rebounds as a {P} is hilarious', 'someone tell the {O} he exists', 'pay that man his money', 'statsheet stuffer', 'easiest {N} pts ive ever seen', 'cooked them all night', 'drafted him in the 5th round in fantasy and he doing THIS', 'free {L} from the {T} lmao he deserves better', 'hes not real man'],
-  perfBad: ['{L} owes me money', 'washed', 'he was on the court?', 'benched in my fantasy league after this', 'bro played like he had somewhere to be', 'trade him for a bag of chips', 'my grandma got more buckets', 'the {T} paying him for this??'],
-  game: ['ref show', 'this game is cinema', 'whoever on the aux at {T} arena needs a raise', 'At {FOOD} rn should I get the {L} or the {L2}', 'Buy one get one free {FOOD2}', 'FOOD FIGHT', 'my parlay hanging by a thread', 'im up 2 units dont talk to me', '{T} fans real quiet now', 'they playing like its a scrimmage', 'who let the {O} in the building', 'Yeah they would’ve won', 'i turned it off and came back and its still close??', 'the {O} are frauds and ive been saying it'],
-  blowout: ['its over turn it off', 'they up by {D} and still running plays lol', 'garbage time all stars', '{O} fans leaving early', 'blowout city'],
+  // made shots, by type: what people say fits the shot
+  three: ['COOK {L} COOK', 'SPLASH', 'wet', 'IN YO FACE', 'who guarding {L}?? nobody??', 'and they left him open AGAIN', '{O} defense is a joke fr', 'give him the ball every possession idc', 'hes him', 'cash from {FT}', '{L} said get off my court', 'my {L} over is looking real nice rn'],
+  threeN: ['thats {N} threes I need one more bro', '{N} threes tonight he not missing', '{L} got {N} triples somebody guard him'],
+  bomb: ['{L} from the logo bro 😭', 'bro shot that from the parking lot', '{FT} feet??? nah', 'he crossed half court and said fuck it', 'thats a heat check and he made it lmao', 'logo lillard who', 'range is stupid'],
+  jumper: ['{FT} footer cash', '{L} pull up game is disgusting', 'midrange merchant', 'kobe system activated', 'that elbow jumper is automatic', 'mid range is NOT dead', 'smooth as hell', 'tough shot with a hand in his face', '{L} living in the midrange tonight', 'nothing but net', 'textbook'],
+  layup: ['easy 2', 'the defense just let him walk in', 'layup line out there', 'too easy', '{L} getting to the rim whenever he wants', 'where the help defense at', 'open lane lmao'],
+  dime: ['what a dime from {A}', '{A} with the dish 🎯', '{A} seeing the whole floor', 'pass of the night from {A}'],
+  dunk: ['BANGGGG', 'somebody check on the defender', 'he tried to rip the rim off', 'that man is not from earth', 'thats going on a t shirt', 'nah call the cops', '{L} chose violence', 'OH MY GODDD', 'disrespectful as hell', 'rim still shaking', 'BRO JUMPED OUT THE GYM'],
+  lob: ['THROW IT UP', 'alley oop city', 'lob city is back', '{A} threw it to the moon and {L} went and got it'],
+  ft: ['free money', 'knock em down', 'automatic at the line'],
+  ftClutch: ['ice water at the line 🥶', 'calm as hell at the line', 'no pressure for {L}'],
+  // misses and mistakes
+  ftMiss: ['bricklayer', 'its literally free bro', 'shoot them underhanded at this point', 'my over just died at the line', 'hack a {L} time', 'make ur free throws its FREE'],
+  miss3: ['brick', 'why is he shooting that', 'stop shooting threes bro', 'that was ugly', 'pass the ball man', 'contested 3 early in the clock is crazy'],
+  missJ: ['brick from {FT}', 'midrange aint falling tonight', 'that one was ugly', 'short'],
+  missLay: ['HOW DO U MISS THAT', 'blew the layup 💀', 'bro missed a layup with nobody there', 'my grandma makes that', 'unreal miss'],
+  block: ['GET THAT SHIT OUTTA HERE', 'sent it to the 5th row', 'NOT IN HIS HOUSE', 'he said no', 'rejected like my dms', 'thats a volleyball spike', '{L} with the swat 🧹', 'dont bring that weak ass shot in here', 'GOODNIGHT'],
+  steal: ['pick pocket 🥷', 'he got robbed lmao', 'cookie jar', '{L} quick hands fr', 'stole it and his lunch money', 'bro just took it', 'disrespectful defense'],
+  to: ['what was that pass 💀', 'he threw it to the cameraman', 'sloppy', 'bench him', 'he dribbling like its his first time', 'careless', 'come on man'],
+  food: ['FOOD FIGHT', 'nobody wants the ball lmao', 'hot potato', 'both teams allergic to the ball', 'this is middle school ball', 'turnover city on both ends', 'they giving it away like its a charity event', 'whoever wants it more gets it apparently'],
+  reb: ['board man gets paid', 'crash the glass', 'extra possession'],
+  foul: ['soft ass foul', 'ref show', 'he didnt even touch him', 'thats a flop and yall know it', 'refs got money on this game'],
+  // the moment
+  lead: ['LEAD CHANGE', 'and just like that {T} up', 'we back up 😤', 'swing game'],
+  tie: ['TIE GAME', 'all square', 'this game is cinema'],
+  run: ['{T} on a {RUN} run SOMEONE CALL TIMEOUT', 'call a timeout coach', 'this run is crazy', '{O} in shambles'],
+  hot: ['{L} is ON FIRE 🔥', 'hes heating up', 'he cant miss right now', 'give him the damn ball'],
+  clutch: ['SOMEONE STOP US', 'ice in his veins 🥶', 'COLD BLOODED', 'thats why u pay him', 'clutch gene activated', 'my heart cant take this', 'i was screaming in the library', 'who the goat who the goat', 'OH MY GOD'],
+  dagger: ['DAGGER', 'game over pack it up', 'call game', 'they fumbled the bag so hard', 'thats ballgame'],
+  winner: ['GAME WINNER LETS GOOO', 'I KNEW IT I KNEW IT', 'cant believe that went in', 'just woke up my whole house', 'THE GOAT', 'unreal. unreal.', 'tell the {O} to go home'],
+  // performances
+  perfGood: ['{L} is that guy', 'BANGGGG MVP', 'hes insane top 3 {P} itl', 'he been carrying my fantasy team fr', 'Tell {T2} I need {X} more assists bro I thought ts was sweat free', 'In another life he droppes 40 in game 7', 'Yo this mf the goat 😹', 'someone tell the {O} he exists', 'pay that man his money', 'easiest {N} pts ive ever seen', 'cooked them all night', 'drafted him late in fantasy and he doing THIS', 'free {L} from the {T} lmao he deserves better', 'hes not real man', '{N} {R} {AS} is a crazy stat line'],
+  perfBad: ['{L} owes me money', 'washed', 'he was on the court?', 'benched in my fantasy league after this', 'bro played like he had somewhere to be', 'trade him for a bag of chips', 'my grandma got more buckets', 'the {T} paying him for this??', 'he should give his check back tonight', 'cut him', 'g league is calling', 'nobody tell him the season started', 'he guarding air out there', 'my parlay died because of this bum', 'cardio merchant', '{L} is a fraud ive been saying it', 'free agency cant come fast enough', 'he shot it like he was mad at the rim', 'president of the bricklayers union', 'i would rather play my cousin', 'sit his ass down', 'that man is allergic to buckets', 'worst {P} in the league and its not close', 'invisible all night', 'he got cooked on both ends', 'the {O} said thank you', 'ghost', 'certified bum performance', 'he aint even a rotation player', 'refund'],
+  perfBadFG: ['{FGM} for {FGA} 💀 bro', '{FGM}-{FGA} and still shooting lmao', 'shot {FGM} for {FGA} and kept jacking'],
+  perfBadTO: ['{TO} turnovers is crazy work', '{TO} turnovers he playing for the other team', 'turnover machine tonight'],
+  game: ['ref show', 'this game is cinema', 'whoever on the aux at {T} arena needs a raise', 'At {FOOD} rn should I get the {L} or the {L2}', 'Buy one get one free {FOOD2}', 'my parlay hanging by a thread', 'im up 2 units dont talk to me', '{T} fans real quiet now', 'who let the {O} in the building', 'Yeah they would’ve won', 'the {O} are frauds and ive been saying it'],
+  blowout: ['its over turn it off', 'up {D} and still running plays lol', 'garbage time all stars', '{O} fans leaving early', 'blowout city'],
+  close: ['this game is too close for my heart', 'both teams refuse to lose', 'whoever wins this deserves it'],
   reply: ['fr', 'ong', 'ratio', 'no shot', 'u bugging', 'facts', 'lmaooo', 'who asked', 'cap', 'stop it 😭', 'true', 'this', 'L take', 'nah thats crazy', 'real', 'bro what', 'W', '💀💀', 'say it louder', 'delete this']
 };
 const FOOD = ['subway', 'wingstop', 'chipotle', 'popeyes', 'raising canes', 'taco bell', 'mcdonalds', 'chick fil a'], FOOD2 = ['meatball subs', 'wings', 'burritos', '10 piece', 'chalupas', 'nuggets'];
@@ -256,9 +325,9 @@ function fill(s, v, r){ return s.replace(/\{(\w+)\}/g, (m, k) => k === 'FOOD' ? 
 function thread(id, kind, v, heat, teams){
   const r = rng('t' + id), n = clamp(Math.round(5 + heat * 1.4 + r() * 4), 4, 18), out = [];
   const lines = []; const add = (k, w) => { for (let i = 0; i < w; i++) lines.push(k); };
-  if (kind === 'play') { if (v.winner) add('winner', 4); if (v.clutch) add('clutch', 3); add(v.type, 5); add('game', 1); }
-  else if (kind === 'perf') { add(v.good ? 'perfGood' : 'perfBad', 6); add('game', 1); if (v.type) add(v.type, 1); }
-  else { add('game', 5); if (v.blowout) add('blowout', 3); add('clutch', 1); }
+  if (v.cats) v.cats.forEach(([k, w]) => add(k, w));
+  else if (kind === 'perf') { if (v.good) add('perfGood', 7); else { add('perfBad', 7); if (v.FGA >= 6 && v.FGM / v.FGA < .4) add('perfBadFG', 3); if (v.TO >= 3) add('perfBadTO', 3); } }
+  else { add('game', 5); if (v.blowout) add('blowout', 3); else if (v.close) add('close', 2); }
   const used = new Set();
   for (let i = 0; i < n; i++) {
     let cat = SAY[pick(r, lines)] || SAY.game, raw = pick(r, cat), tries = 0; while (used.has(raw) && tries++ < 12) { cat = SAY[pick(r, lines)] || SAY.game; raw = pick(r, cat); } if (used.has(raw)) continue; used.add(raw);
@@ -299,7 +368,8 @@ function enrich(list, g, reg){
     if (pl.p >= reg) s += .7; if (late) s += .9; if (ot) s += .9; if (pl.p >= reg - 1 && d <= 3 && (made || blk || stl)) s += .7; else if (d <= 6 && (made || blk || stl)) s += .3;
     let lead = false, tie = false, ahead = false, winner = false; if (made && scorer != null) { if (after === 0) { tie = true; s += .8; } else if (before !== after) { lead = true; s += 1.1; if (late) { ahead = true; s += .9; } } }
     if ((streak[who] || 0) >= 3 && made) s += .35; if (run.tm === scorer && run.a >= 8) s += .35;
-    out.push(Object.assign({}, pl, { i, who, made, three, dunk, lay, ftt, blk, stl, to, ft, ast, pts, scorer, late, ot, lead, tie, ahead, s, runA: run.tm === scorer ? run.a : 0, runB: run.b, runTm: run.tm, str: streak[who] || 0, str3: threes[who] || 0, q: qpts[who + '|' + pl.p] || 0, gp: gpts[who] || 0, g3: g3[who] || 0 }));
+    const food = to && out.slice(-2).some(y => y.to || y.stl);
+    out.push(Object.assign({}, pl, { food, i, who, made, three, dunk, lay, ftt, blk, stl, to, ft, ast, pts, scorer, late, ot, lead, tie, ahead, s, runA: run.tm === scorer ? run.a : 0, runB: run.b, runTm: run.tm, str: streak[who] || 0, str3: threes[who] || 0, q: qpts[who + '|' + pl.p] || 0, gp: gpts[who] || 0, g3: g3[who] || 0 }));
   });
   // the last basket by the team that won, in the final seconds, is the game-winner
   if (g.fin) { const w = g.rs > g.hs ? g.road : g.home; for (let i = out.length - 1; i >= 0; i--) { const x = out[i]; if (x.made && x.scorer === x.scorer && x.scorer === w && x.p >= reg && x.t <= 24) { const b4 = i ? out[i - 1] : null; const wasBehind = b4 ? (w === g.road ? b4.rs <= b4.hs : b4.hs <= b4.rs) : false; if (wasBehind) { x.winner = true; x.s += 2.4; } break; } if (x.made && x.scorer !== w) break; } }
@@ -357,14 +427,18 @@ function poolAdd(plays){ let ch = false; const ids = new Set(U.pool.map(x => x.i
 function openPack(){
   if (U.pool.length < 6) { toast('Not enough plays yet. Watch a game in Hoop Land or open a few finished games first.'); return; }
   if (U.packs > 0) U.packs--; else if (U.coins < PACK) { toast(`You need ${PACK} coins`); return; } else addCoins(-PACK, 'Opened a play pack');
-  const got = []; for (let k = 0; k < 3; k++) { const w = U.pool.map(x => Math.exp(-x.s * .62) * (got.includes(x) ? 0 : 1)); let r = Math.random() * w.reduce((a, b) => a + b, 0), pk = U.pool[0]; for (let i = 0; i < U.pool.length; i++) { r -= w[i]; if (r <= 0) { pk = U.pool[i]; break; } } got.push(pk); }
+  // each slot: usually a play, sometimes (about 1 in 6) one of the recent days' top performers
+  const tops = topCands(), got = [];
+  for (let k = 0; k < 3; k++) {
+    if (tops.length && Math.random() < .17) { const w = tops.map(x => Math.exp(-x.s * .5)); let r = Math.random() * w.reduce((a, b) => a + b, 0), t = tops[0]; for (let i = 0; i < tops.length; i++) { r -= w[i]; if (r <= 0) { t = tops[i]; break; } } got.push(t); continue; }
+    const w = U.pool.map(x => Math.exp(-x.s * .62) * (got.includes(x) ? 0 : 1)); let r = Math.random() * w.reduce((a, b) => a + b, 0), pk = U.pool[0]; for (let i = 0; i < U.pool.length; i++) { r -= w[i]; if (r <= 0) { pk = U.pool[i]; break; } } got.push(pk); }
   got.forEach(x => { const c = U.pcards[x.id]; if (c) c.n = (c.n || 1) + 1; else U.pcards[x.id] = Object.assign({ n: 1, at: Date.now() }, x); });
   saveU(); UI.sheet = { t: 'reveal', ids: got.map(x => x.id) }; render();
 }
 const sellVal = s => [10, 20, 40, 80, 160, 320, 700][rarOf(s)];
 function sellCard(id){ const c = U.pcards[id]; if (!c) return; const v = sellVal(c.s); if (c.n > 1) c.n--; else delete U.pcards[id]; addCoins(v, `Sold ${c.title}`); toast(`Sold for ${v} coins`); UI.sheet = null; render(); }
-const topPrice = s => Math.round(60 + Math.pow(s, 2.2) * 6);
-function buyTop(card){ if (U.pcards[card.id]) return; const pr = topPrice(card.sc); if (U.coins < pr) { toast(`You need ${pr} coins`); return; } addCoins(-pr, `Top ${card.pos} card: ${card.n}`); U.pcards[card.id] = { id: card.id, top: card.pos, title: `Top ${card.pos} · ${dShort(card.date)}`, who: card.n, pid: card.pid, tid: card.tid, s: card.sc, date: card.date, line: lineTxt(card.b), fps: card.fps, n: 1, at: Date.now() }; saveU(); toast(`Top ${card.pos} card added`); render(); }
+// the best PG, SG, SF, PF and C of each finished day (last week), as cards that can come out of packs
+function topCands(){ const out = []; dateList().filter(d => d < curDate() || (d === curDate() && games(d).length && games(d).every(g => g.fin))).slice(-7).forEach(d => { const dd = dayData(d); POS5.forEach(k => { const best = dd.perfs.filter(p => p.pos === k).sort((a, b) => b.sc - a.sc)[0]; if (best) out.push({ id: best.id + '|top' + k, top: k, title: `Top ${k} · ${dShort(d)}`, who: best.n, pid: best.pid, tid: best.tid, s: best.sc, date: d, line: lineTxt(best.b), fps: best.fps }); }); }); return out; }
 const teamCost = lvl => 300 + lvl * 250;
 function buyTeam(){ if (U.team == null) { toast('Pick your team in Profile first'); return; } const c = U.tcards[U.team] || { lvl: 0, earned: 0 }; if (c.lvl >= 5) { toast('Your team card is maxed out'); return; } const cost = teamCost(c.lvl); if (U.coins < cost) { toast(`You need ${cost} coins`); return; } addCoins(-cost, `${T(U.team).name} team card level ${c.lvl + 1}`); c.lvl++; if (!U.tcards[U.team]) { U.tcards[U.team] = c; markWins(); } saveU(); toast(`${T(U.team).name} card is level ${c.lvl}`); render(); }
 function markWins(){ Object.keys(D.sched || {}).forEach(d => games(d).forEach(g => { if (g.fin) U.seenWins[gid(g)] = 1; })); }
@@ -408,10 +482,10 @@ let rq = 0; function render(){ if (rq) return; rq = requestAnimationFrame(() => 
 function draw(){
   document.documentElement.style.setProperty('--acc', U.accent); document.documentElement.style.setProperty('--acc2', U.accent + '2e');
   const v = topV(); paint($('hd'), header(v));
-  const body = !NET.code ? pairScreen() : v ? (v.v === 'game' ? vGame(v) : v.v === 'play' ? vPlay(v) : v.v === 'perf' ? vPerf(v) : v.v === 'team' ? vTeam(v) : '') : UI.tab === 'games' ? vGames() : UI.tab === 'ranks' ? vRanks() : UI.tab === 'cards' ? vCards() : UI.tab === 'me' ? vMe() : vHome();
+  const body = !paired() ? pairScreen() : v ? (v.v === 'game' ? vGame(v) : v.v === 'play' ? vPlay(v) : v.v === 'perf' ? vPerf(v) : v.v === 'team' ? vTeam(v) : '') : UI.tab === 'games' ? vGames() : UI.tab === 'ranks' ? vRanks() : UI.tab === 'cards' ? vCards() : UI.tab === 'me' ? vMe() : vHome();
   paint($('app'), `<div class="wrap">${body}</div>`);
   const thr = v && (v.v === 'play' || v.v === 'perf' || (v.v === 'game' && UI.gseg === 'talk'));
-  paint($('tabs'), !NET.code ? '' : thr ? `<div class="comp"><span class="brand" style="color:var(--acc)">HL</span><span class="cav" style="width:44px;height:44px;background:${U.accent};font-size:16px">${esc(initials(U.name || 'You'))}</span><input id="cin" placeholder="To General..." autocomplete="off" enterkeyhint="send"><button class="go" data-a="post">→</button></div>` : `<div class="tabs">${[['home', 'Home'], ['games', 'Games'], ['ranks', 'Rankings'], ['cards', 'Cards'], ['me', 'Profile']].map(([k, n]) => `<button class="${!v && UI.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${ICON[k]}${n}${k === 'games' && anyLive() ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>`);
+  paint($('tabs'), !paired() ? '' : thr ? `<div class="comp"><span class="brand" style="color:var(--acc)">HL</span><span class="cav" style="width:44px;height:44px;background:${U.accent};font-size:16px">${esc(initials(U.name || 'You'))}</span><input id="cin" placeholder="To General..." autocomplete="off" enterkeyhint="send"><button class="go" data-a="post">→</button></div>` : `<div class="tabs">${[['home', 'Home'], ['games', 'Games'], ['ranks', 'Rankings'], ['cards', 'Cards'], ['me', 'Profile']].map(([k, n]) => `<button class="${!v && UI.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${ICON[k]}${n}${k === 'games' && anyLive() ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>`);
   paint($('ov'), UI.sheet ? sheetHtml() : ''); document.body.style.overflow = UI.sheet ? 'hidden' : '';
 }
 function drawBanner(){ const b = UI.banner; paint($('ban'), b ? `<div class="banner" data-a="banner"><span class="lg md" style="background:var(--acc);border-radius:9px">HL</span><div style="min-width:0"><b>${esc(b.title)}</b><small>${esc(b.body)}</small></div></div>` : ''); }
@@ -419,13 +493,14 @@ const anyLive = () => !!((D && D.live && D.live.road) || (D && D.slate && D.slat
 function header(v){
   if (v) { const t = { game: 'Game', play: 'Play', perf: 'Performance', team: v.v === 'team' ? T(v.id).name : '' }[v.v]; return `<div class="in"><button class="circ" data-a="back">‹</button><div class="ttl">${esc(t)}</div><button class="circ" data-a="share">•••</button></div>`; }
   const s = streakState(), short = (D && D.feed && D.feed.short) || 'NBA';
-  return `<div class="in">${NET.code ? `<span class="lpill on">${esc(short)}</span><span class="sp"></span><span class="coin" data-a="tab" data-v="me">🔥 ${s.claimed ? U.streak.n : Math.max(0, s.next - 1)}</span><span class="coin" data-a="tab" data-v="cards">🪙 ${fmtK(U.coins)}</span>` : '<span class="lpill">Hoop Land Live</span>'}</div>`;
+  return `<div class="in">${paired() ? `<span class="lpill on">${esc(short)}</span><span class="sp"></span><span class="coin" data-a="tab" data-v="me">🔥 ${s.claimed ? U.streak.n : Math.max(0, s.next - 1)}</span><span class="coin" data-a="tab" data-v="cards">🪙 ${fmtK(U.coins)}</span>` : '<span class="lpill">Hoop Land Live</span>'}</div>`;
 }
-function connBar(){ if (NET.status === 'online') return ''; const off = NET.status === 'offline'; return `<div class="conn"><span class="d ${off ? '' : 'w'}"></span><span style="flex:1">${off ? esc(NET.err || 'Your computer is offline.') + (D ? ' Showing the last update.' : '') : 'Connecting to your computer…'}</span>${off ? '<button class="btn sec" style="padding:6px 12px;font-size:14px" data-a="reconnect">Retry</button>' : ''}</div>`; }
+function connBar(){ if (NET.status === 'online') return ''; const off = NET.status === 'offline'; return `<div class="conn"><span class="d ${off ? '' : 'w'}"></span><span style="flex:1">${off ? esc(NET.err || 'Your computer is offline.') + (D ? ' Showing the last update.' : '') : 'Connecting to the website…'}</span>${off ? (NET.code ? '' : '<button class="btn sec" style="padding:6px 12px;font-size:14px" data-a="unpair">New link</button>') + '<button class="btn sec" style="padding:6px 12px;font-size:14px" data-a="reconnect">Retry</button>' : ''}</div>`; }
 function pairScreen(){ return `<div style="padding-top:30px;text-align:center"><div class="lg xl" style="background:var(--acc);margin:0 auto 16px;font-size:22px">HL</div><h1 style="font-size:30px;font-weight:700">Hoop Land Live</h1><p class="mu" style="margin:8px auto 26px;max-width:330px">Every play, rated. Live scores, fan chatter, top performers, picks and cards for your Hoop Land league.</p></div>
-  <div class="li rounded" style="display:block;padding:18px"><b style="font-size:18px">Connect to your computer</b><p class="mu sm" style="margin:6px 0 14px">On the computer with Hoop Land, open <b style="color:#fff">Hoop Land Fantasy</b> and click <b style="color:#fff">📱 Phone</b> at the top. Type the code it shows.</p>
-  <input class="inp code" id="pair" maxlength="6" placeholder="CODE" autocapitalize="characters" autocomplete="off" value="${esc(UI.pairIn)}"><button class="btn w" style="margin-top:12px" data-a="pair">Connect</button></div>
-  <p class="mu sm" style="text-align:center;margin-top:18px">Tip: tap Share, then <b style="color:#fff">Add to Home Screen</b>.</p>`; }
+  <div class="li rounded" style="display:block;padding:18px"><b style="font-size:18px">Connect to the website</b><p class="mu sm" style="margin:6px 0 14px">On the computer with Hoop Land, open the <b style="color:#fff">Hoop Land Broadcast website</b> and click <b style="color:#fff">SHARE</b> at the top. Type the <b style="color:#fff">phone code</b> it shows, or paste the website link.</p>
+  <input class="inp code" id="pair" maxlength="200" placeholder="CODE or link" autocapitalize="characters" autocomplete="off" value="${esc(UI.pairIn)}"><button class="btn w" style="margin-top:12px" data-a="pair">Connect</button></div>
+  <p class="mu sm" style="text-align:center;margin-top:18px">With the code, the app finds the new link by itself every time Hoop Land starts. A pasted link only works until Hoop Land closes.</p>
+  <p class="mu sm" style="text-align:center;margin-top:8px">Tip: tap Share, then <b style="color:#fff">Add to Home Screen</b>.</p>`; }
 function agoTxt(date, t){ const d = Math.round((pD(curDate()) - pD(date)) / 864e5); if (d > 0) return d + 'd'; return t || 'now'; }
 
 // ---- data helpers: the games, boxes, plays and performances for a day ----
@@ -517,7 +592,7 @@ function vGame(v){
     body = E.length ? `<div class="chips" style="margin-top:12px"><button class="${UI.pf === 'key' ? 'on' : ''}" data-a="pf" data-v="key">Key plays</button><button class="${UI.pf === 'top' ? 'on' : ''}" data-a="pf" data-v="top">Highest rated</button><button class="${UI.pf === 'all' ? 'on' : ''}" data-a="pf" data-v="all">Every play</button></div><div class="rounded">${f.map(playRow).join('')}</div>${!s.live ? '<p class="mu sm" style="margin-top:10px">Hoop Land keeps the play-by-play of each game’s ending. Games you watch live have every play.</p>' : ''}` : `<div class="empty">${s.pre ? `Tip-off ${esc(s.txt)}. Every play shows up here, rated, while you play this game in Hoop Land.` : s.live ? 'Watch this game in Hoop Land to get every play here.' : 'Loading…'}</div>`; }
   else if (UI.gseg === 'perf') { const ps = perfsOf(b, G); body = ps.length ? `<div class="rounded" style="margin-top:12px">${ps.sort((a, c) => c.fps - a.fps).slice(0, 12).map(perfRow).join('')}</div>` : '<div class="empty">Performances show up once the game starts.</div>'; }
   else if (UI.gseg === 'talk') { const blow = Math.abs((s.rs || 0) - (s.hs || 0)) >= 18, top = b ? perfsOf(b, G).sort((a, c) => c.fps - a.fps)[0] : null, tp = top ? PL[top.pid] : PLIST.find(p => p.tid === g.home), tp2 = PLIST.find(p => p.tid === g.road);
-    body = threadH('game|' + gid(g), 'game', { L: tp ? lastName(tp.name) : 'him', L2: tp2 ? lastName(tp2.name) : 'other guy', T: T(g.home).name, O: T(g.road).name, D: Math.abs((s.rs || 0) - (s.hs || 0)), blowout: blow, ago: agoTxt(g.date, '12m') }, s.live ? 8 : s.fin ? 6 : 3, [g.road, g.home], 'Game chat'); }
+    body = threadH('game|' + gid(g), 'game', { L: tp ? lastName(tp.name) : 'him', L2: tp2 ? lastName(tp2.name) : 'other guy', T: T(g.home).name, O: T(g.road).name, D: Math.abs((s.rs || 0) - (s.hs || 0)), blowout: blow, close: s.fin && Math.abs((s.rs || 0) - (s.hs || 0)) <= 4, ago: agoTxt(g.date, '12m') }, s.live ? 8 : s.fin ? 6 : 3, [g.road, g.home], 'Game chat'); }
   else if (UI.gseg === 'box') body = b ? [b.road, b.home].map(boxTbl).join('') : `<div class="empty">${s.pre ? 'The box score fills in once the game starts.' : 'Loading…'}</div>`;
   else body = `<div class="li rounded" style="display:block;padding:14px 16px;margin-top:12px">${predBox(g)}</div>`;
   return gameHead(g, s) + `<div class="seg">${segs.map(([k, n]) => `<button class="${UI.gseg === k ? 'on' : ''}" data-a="gseg" data-v="${k}">${n}</button>`).join('')}</div>` + body;
@@ -525,12 +600,33 @@ function vGame(v){
 const mins = (p, side) => p.sec != null ? Math.round(p.sec / 60) : (side.players.reduce((a, x) => a + (x.min || 0), 0) > 400 ? Math.round((p.min || 0) / 60) : (p.min || 0));
 function boxTbl(sd){ const t = T(sd.id); return `<div class="sh" style="padding-top:18px"><h2 style="display:flex;gap:8px;align-items:center">${lg(sd.id, 'md')} ${esc(t.name)}</h2><b>${sd.score}</b></div><div class="rounded scroll" style="background:var(--row)"><table class="tbl"><tr><th>Player</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FG</th><th>3PT</th><th>FPS</th></tr>${(sd.players || []).filter(x => !x.dnp).map(x => `<tr data-a="player" data-v="${x.id}"><td><b>${esc(x.s || x.n)}</b></td><td>${mins(x, sd)}</td><td><b>${x.pts || 0}</b></td><td>${x.reb || 0}</td><td>${x.ast || 0}</td><td>${x.stl || 0}</td><td>${x.blk || 0}</td><td>${x.fgm || 0}-${x.fga || 0}</td><td>${x.tpm || 0}-${x.tpa || 0}</td><td>${fps(x).toFixed(1)}</td></tr>`).join('')}</table></div>`; }
 
+// what people talk about under a play: the shot itself, then the moment (lead change, run, clutch, back-to-back turnovers...)
+function playCats(x){ const c = [], add = (k, w) => c.push([k, w]), t = x.txt || '';
+  if (x.made && x.three) { add(x.ft >= 29 ? 'bomb' : 'three', 5); if (x.g3 >= 3) add('threeN', 2); }
+  else if (x.made && x.dunk) { add('dunk', 5); if (x.ast) add('lob', 3); }
+  else if (x.made && x.lay) add('layup', 5);
+  else if (x.made && x.ftt) add(x.late && Math.abs(x.rs - x.hs) <= 5 ? 'ftClutch' : 'ft', 5);
+  else if (x.made) add('jumper', 5);
+  else if (x.blk) add('block', 5);
+  else if (x.stl) { add('steal', 4); add('to', 1); }
+  else if (x.to) add('to', 5);
+  else if (/missed free throw/.test(t)) add('ftMiss', 5);
+  else if (/missed .*3PT/.test(t)) add('miss3', 5);
+  else if (/missed (layup|dunk)/.test(t)) add('missLay', 5);
+  else if (/missed/.test(t)) add('missJ', 5);
+  else if (/rebound/.test(t)) add('reb', 4);
+  else if (/foul/.test(t)) add('foul', 5);
+  else add('game', 3);
+  if (x.food) add('food', 7); if (x.ast && x.made && !x.dunk) add('dime', 2);
+  if (x.winner) add('winner', 6); else if (x.late && x.made && Math.abs(x.rs - x.hs) >= 5) add('dagger', 3); else if (x.late && (x.made || x.blk || x.stl)) add('clutch', 3);
+  if (x.lead) add('lead', 2); if (x.tie) add('tie', 2); if (x.runA >= 8) add('run', 2); if (x.str >= 3 && x.made) add('hot', 2);
+  return c; }
 // ---- PLAY: one play, rated, with its thread ----
 function vPlay(v){
   const f = findPlay(v.id); if (!f) return '<div class="empty">This play isn’t loaded right now.</div>'; const x = f.x, p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid };
   const statsLine = x.gp ? `${x.gp} pt${x.g3 >= 2 ? `, ${x.g3} threes` : ''}` : ''; const L = lastName(p.name) || 'him';
   const kind = x.winner ? 'winner' : x.three && x.made ? 'three' : x.dunk && x.made ? 'dunk' : x.blk ? 'block' : x.stl ? 'steal' : x.to ? 'to' : x.ftt ? 'ft' : x.made ? 'three' : 'miss';
-  const vars = { L, F: (p.name || '').split(' ')[0], T: T(x.tid).name, O: T(x.tid === x.road ? x.home : x.road).name, N: x.g3 || x.gp || 2, P: pos5(p), type: kind, clutch: x.late, winner: x.winner, ago: agoTxt(x.date, '2m'), X: 2 + (hash(x.id) % 5), T2: L, R: 7, L2: 'other guy' };
+  const vars = { cats: playCats(x), L, F: (p.name || '').split(' ')[0], T: T(x.runA >= 8 && x.runTm != null ? x.runTm : x.tid).name, O: T((x.runA >= 8 && x.runTm != null ? x.runTm : x.tid) === x.road ? x.home : x.road).name, N: x.g3 || 2, FT: x.ft || 15, A: x.ast ? lastName(x.ast) : 'him', RUN: `${x.runA}-${x.runB}`, ago: agoTxt(x.date, '2m') };
   const pfId = x.date + '|' + x.pid, ago = agoTxt(x.date, '');
   return `<div class="ph"><div class="sc">${lg(x.road)}<span class="n">${x.rs}-${x.hs}</span>${lg(x.home)}<span class="q">${qLabel(x.p)}</span><span class="c">${clk(x.t)}</span><span class="rt">${vee(x.s)}</span></div>
     <div class="who">${face(p, 'width:72px;height:72px;font-size:22px')}<div style="min-width:0"><h1>${esc(x.title)}</h1><div class="mu">${esc(shortName(p.name))}${statsLine ? ' · ' + esc(statsLine) : ''}</div></div></div>${tierH(x.s).replace('class="tier"', 'class="tier" style="margin:10px 0 0;font-size:12px"')}
@@ -546,7 +642,7 @@ function vPlay(v){
 function vPerf(v){
   const f = findPerf(v.id); if (!f) return '<div class="empty">Loading this performance…</div>'; const pf = f.pf, b = pf.b, p = PL[pf.pid] || { name: pf.n, c: T(pf.tid).c1 };
   const g = f.g, s = gState(g); const myPlays = (s.live && s.box ? livePlaysE() : boxPlaysE(Object.assign({}, g, { fin: true, rs: f.box.road.score, hs: f.box.home.score }), f.box)).filter(x => x.pid === pf.pid).sort((a, c) => c.s - a.s);
-  const L = lastName(p.name), good = pf.sc >= 4.5;
+  const L = lastName(p.name), good = pf.sc >= 4.2 && !((b.fga || 0) >= 10 && (b.fgm || 0) / b.fga < .35);
   return `<div class="ph"><div class="sc">${lg(g.road)}<span class="n">${f.box.road.score}-${f.box.home.score}</span>${lg(g.home)}<span class="q">${esc(s.live ? s.txt : 'Final')}</span><span class="rt">${vee(pf.sc)}</span></div>
     <div class="who">${face(Object.assign({}, p, { tid: pf.tid }), 'width:72px;height:72px;font-size:22px')}<div><h1>${esc(p.name)}</h1><div class="mu">${esc(T(pf.tid).name)} · ${pf.pos} · ${pf.fps.toFixed(2)} fps</div></div></div>
     <div class="big3" style="margin-top:14px"><span><b>${b.pts || 0}</b><small>pts</small></span><span><b>${b.reb || 0}</b><small>reb</small></span><span><b>${b.ast || 0}</b><small>ast</small></span><span><b>${b.stl || 0}</b><small>stl</small></span><span><b>${b.blk || 0}</b><small>blk</small></span></div>
@@ -554,7 +650,7 @@ function vPerf(v){
     <button class="pbtn" style="background:#2c2c2e" data-a="fan" data-v="p:${pf.pid}">${U.fanOf.includes('p:' + pf.pid) ? `✓ Fan · ${rankTxt(myRank('p:' + pf.pid))}` : '⭐ Become a fan'}</button></div>
     ${rxBar(pf.id, pf.sc, true)}
     ${myPlays.length ? `<div class="sh"><h2>His plays</h2></div><div class="rounded">${myPlays.slice(0, 6).map(playRow).join('')}</div>` : ''}
-    ${threadH(pf.id, 'perf', { L, F: p.name.split(' ')[0], T: T(pf.tid).name, O: T(pf.opp).name, N: b.pts || 0, P: pf.pos, R: b.reb || 0, X: 2 + (hash(pf.id) % 5), T2: lastName((PLIST.find(q => q.tid === pf.tid && q.pid !== pf.pid) || { name: 'him' }).name), good, ago: agoTxt(pf.date, '18m') }, pf.sc, [pf.tid, pf.opp])}`;
+    ${threadH(pf.id, 'perf', { FGM: b.fgm || 0, FGA: b.fga || 0, TO: b.to || 0, AS: b.ast || 0, L, F: p.name.split(' ')[0], T: T(pf.tid).name, O: T(pf.opp).name, N: b.pts || 0, P: pf.pos, R: b.reb || 0, X: 2 + (hash(pf.id) % 5), T2: lastName((PLIST.find(q => q.tid === pf.tid && q.pid !== pf.pid) || { name: 'him' }).name), good, ago: agoTxt(pf.date, '18m') }, pf.sc, [pf.tid, pf.opp])}`;
 }
 function vTeam(v){ const t = T(v.id), ros = PLIST.filter(p => p.tid === v.id), sch = dateList().flatMap(d => games(d)).filter(g => g.road === v.id || g.home === v.id).slice(-10);
   return `<div style="display:flex;gap:14px;align-items:center;padding:8px 0 14px">${lg(v.id, 'xl')}<div><h1 style="font-size:26px">${esc(t.full || t.name)}</h1><div class="mu">${t.w}-${t.l}${t.conf ? ' · ' + esc(t.conf) : ''}${t.strk && t.strk !== '-' ? ' · ' + esc(t.strk) : ''}</div></div></div>
@@ -587,9 +683,9 @@ function vCards(){
       <button class="btn w" data-a="buyteam" ${c && c.lvl >= 5 ? 'disabled' : ''}>${c ? (c.lvl >= 5 ? 'Max level' : `Upgrade · 🪙 ${teamCost(c.lvl)}`) : `Buy · 🪙 ${teamCost(0)}`}</button>`; }
   const ds = dateList().filter(d => d <= curDate()).reverse(); let tops = []; let td = null;
   for (const d of ds.slice(0, 4)) { const dd = dayData(d); if (dd.perfs.length && !games(d).some(g => gState(g).live)) { td = d; POS5.forEach(k => { const best = dd.perfs.filter(p => p.pos === k).sort((a, b) => b.sc - a.sc)[0]; if (best) tops.push(Object.assign({ cid: 'top|' + d + '|' + k }, best)); }); break; } }
-  return seg + `<div style="height:12px"></div><div class="pack"><div style="font-size:44px">🎞️</div><div style="flex:1"><b style="font-size:18px">Play pack</b><div class="mu sm" style="color:#ddd">3 real plays from your league. A play’s score sets its rarity, Common to Iconic.</div><div class="mu sm" style="margin-top:4px">${U.pool.length} plays in the pool</div></div><button class="btn" data-a="pack">${U.packs > 0 ? 'Free' : '🪙 ' + PACK}</button></div>
+  return seg + `<div style="height:12px"></div><div class="pack"><div style="font-size:44px">🎞️</div><div style="flex:1"><b style="font-size:18px">Play pack</b><div class="mu sm" style="color:#ddd">3 cards: real plays from your league, and sometimes a Top PG/SG/SF/PF/C card. The score sets the rarity, Common to Iconic.</div><div class="mu sm" style="margin-top:4px">${U.pool.length} plays in the pool</div></div><button class="btn" data-a="pack">${U.packs > 0 ? 'Free' : '🪙 ' + PACK}</button></div>
     <div class="li rounded" style="display:block;padding:12px 14px"><b class="sm">Rarity by play score</b><div class="mu sm" style="margin-top:6px;line-height:1.6">${RAR.map((r, i) => `<span style="color:${r[2]};font-weight:700">${r[0]}</span> ${i < 6 ? `${r[1]}–${RAR[i + 1][1]}` : `${r[1]}+`}`).join(' · ')}</div></div>
-    ${tops.length ? `<div class="sh"><h2>Top performers</h2><span class="mu sm">${esc(dShort(td))}</span></div><div class="cards">${tops.map(c => { const id = c.id + '|top' + c.pos, own = !!U.pcards[id]; return `<div>${cardH({ id, top: c.pos, who: c.n, pid: c.pid, tid: c.tid, s: c.sc, date: c.date, line: lineTxt(c.b) })}<button class="btn ${own ? 'sec' : ''} w" style="margin-top:6px" data-a="buytop" data-v="${esc(c.cid)}" ${own ? 'disabled' : ''}>${own ? 'Owned' : '🪙 ' + topPrice(c.sc)}</button></div>`; }).join('')}</div>` : ''}`;
+    ${tops.length ? `<div class="sh"><h2>Top performer cards</h2><span class="mu sm">${esc(dShort(td))}</span></div><p class="mu sm" style="margin:-4px 2px 10px">The day’s best PG, SG, SF, PF and C. You can only get them from packs.</p><div class="cards">${tops.map(c => { const id = c.id + '|top' + c.pos, own = !!U.pcards[id]; return `<div style="${own ? '' : 'opacity:.55;filter:grayscale(.6)'}">${cardH({ id, top: c.pos, who: c.n, pid: c.pid, tid: c.tid, s: c.sc, date: c.date, line: lineTxt(c.b) })}<div class="mu sm" style="text-align:center;margin-top:6px;font-weight:600">${own ? '✓ In your collection' : '🔒 Pull it from a pack'}</div></div>`; }).join('')}</div>` : ''}`;
 }
 // ---- PROFILE ----
 const COLORS = ['#7B6CFF', '#2F7CF6', '#FF375F', '#FF9F0A', '#32D74B', '#64D2FF', '#FFD60A', '#d7192d'];
@@ -602,10 +698,10 @@ function vMe(){
   <div class="sh"><h2>Alerts</h2></div><div class="li rounded" style="display:block;padding:14px 16px"><b>In-app alerts</b><p class="mu sm" style="margin:4px 0 10px">Big plays and scores for your team and teams you’re a fan of, while the app is open.</p><button class="btn ${U.notif ? 'sec' : ''}" style="padding:8px 14px" data-a="notif">${U.notif ? '✓ On' : 'Turn on'}</button>
     <div style="height:1px;background:#2c2c2e;margin:16px 0"></div><b>Lock-screen alerts</b><p class="mu sm" style="margin:4px 0 10px">Tip-offs, crunch time, finals and breaking news even when this app is closed, through the free <b style="color:#fff">ntfy</b> app:</p>
     <ol class="mu sm" style="padding-left:18px;line-height:1.7"><li>Install <a style="color:var(--acc)" href="https://apps.apple.com/app/id1625396347" target="_blank" rel="noopener">ntfy from the App Store</a> and allow notifications.</li><li>Tap <b style="color:#fff">+</b> and subscribe to this topic:</li></ol>
-    ${topic ? `<div class="inp" style="font-size:15px;font-weight:700;margin-top:6px;word-break:break-all">${esc(topic)}</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" style="padding:8px 14px;font-size:14px" data-a="copy" data-v="${esc(topic)}">Copy topic</button><button class="btn sec" style="padding:8px 14px;font-size:14px" data-a="copy" data-v="${esc(topic)}-all">Copy “every alert” topic</button></div>` : '<p class="mu sm">Connect to your computer to see your topic.</p>'}</div>
+    ${topic ? `<div class="inp" style="font-size:15px;font-weight:700;margin-top:6px;word-break:break-all">${esc(topic)}</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" style="padding:8px 14px;font-size:14px" data-a="copy" data-v="${esc(topic)}">Copy topic</button><button class="btn sec" style="padding:8px 14px;font-size:14px" data-a="copy" data-v="${esc(topic)}-all">Copy “every alert” topic</button></div>` : (NET.code ? '' : '<p class="mu sm">Lock-screen alerts need the phone code: connect with the code from the website instead of a pasted link.</p>')}</div>
   <div class="sh"><h2>Accent</h2></div><div class="colors">${COLORS.map(c => `<button class="${U.accent === c ? 'on' : ''}" style="background:${c}" data-a="accent" data-v="${c}"></button>`).join('')}</div>
   <div class="sh"><h2>More</h2></div><div class="rounded"><div class="li" data-a="fantasy"><span style="font-size:22px">🏆</span><div class="m"><b>Fantasy league</b><small>Draft, lineups and matchups with friends</small></div><span class="mu">›</span></div>
-  <div class="li"><span style="font-size:22px">💻</span><div class="m"><b>Computer · ${esc(NET.code)}</b><small>${NET.status === 'online' ? 'Connected' : 'Not connected'}${D ? ' · ' + esc(D.saveName || '') : ''}</small></div><button class="btn sec" style="padding:6px 12px;font-size:14px" data-a="unpair">Change</button></div></div>
+  <div class="li"><span style="font-size:22px">💻</span><div class="m"><b>Website · ${esc(NET.code || 'pasted link')}</b><small>${NET.status === 'online' ? 'Connected' : 'Not connected'}${D ? ' · ' + esc(D.saveName || '') : ''}</small></div><button class="btn sec" style="padding:6px 12px;font-size:14px" data-a="unpair">Change</button></div></div>
   <p class="mu sm" style="text-align:center;margin:20px 0 6px">Other people’s comments, reaction counts and fan ranks are generated from your games, like the mod’s fans. Your coins, cards and picks stay on this phone.</p>`;
 }
 function sheetHtml(){
@@ -628,8 +724,10 @@ const A = {
   player: d => { if (PL[d.v]) { UI.sheet = { t: 'player', pid: +d.v }; render(); } },
   close: () => { UI.sheet = null; render(); },
   banner: () => { const b = UI.banner; UI.banner = null; drawBanner(); if (b && b.data) { if (b.data.play) A.play({ v: b.data.play }); else if (b.data.game) A.game({ v: b.data.game }); } },
-  pair: () => { const c = ($('pair').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length < 4) { toast('Type the code from your computer'); return; } NET.code = c; LS.set('hll_pair', c); connect(); render(); },
-  unpair: () => { NET.code = ''; LS.set('hll_pair', ''); try { if (NET.peer) NET.peer.destroy(); } catch (e) {} NET.status = 'idle'; render(); },
+  pair: () => { const raw = ($('pair').value || '').trim(); const site = cleanSite(raw);
+    if (site) { NET.site = site; NET.code = ''; } else { const c = raw.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 6) { toast('Type the 6-letter phone code, or paste the website link'); return; } NET.code = c; NET.site = ''; }
+    LS.set('hll_code', NET.code); LS.set('hll_site', NET.site); connect(); render(); },
+  unpair: () => { NET.code = ''; NET.site = ''; NET.run++; LS.set('hll_code', ''); LS.set('hll_site', ''); NET.status = 'idle'; render(); },
   reconnect: () => connect(), streak: () => { claimStreak(); render(); },
   pred: d => predict(findGame(d.v), d.k2, d.x),
   rx: d => { UI.rxOpen = UI.rxOpen === d.v ? null : d.v; render(); },
@@ -640,7 +738,6 @@ const A = {
   date: d => { UI.date = d.v; UI.more = {}; render(); }, gseg: d => { UI.gseg = d.v; render(); }, pf: d => { UI.pf = d.v; render(); }, more: d => { UI.more[d.v] = !UI.more[d.v]; render(); },
   rseg: d => { UI.rseg = d.v; render(); }, rpos: d => { UI.rpos = d.v; render(); }, cseg: d => { UI.cseg = d.v; render(); },
   pack: () => openPack(), cardv: d => { if (U.pcards[d.v]) { UI.sheet = { t: 'card', id: d.v }; render(); } }, sell: d => sellCard(d.v), buyteam: () => buyTeam(),
-  buytop: d => { const [, date, pos] = d.v.split('|'); const dd = dayData(date); const best = dd.perfs.filter(p => p.pos === pos).sort((a, b) => b.sc - a.sc)[0]; if (best) buyTop(Object.assign({}, best, { id: best.id + '|top' + pos })); },
   fan: d => { const i = U.fanOf.indexOf(d.v); if (i >= 0) U.fanOf.splice(i, 1); else { U.fanOf.push(d.v); toast('You’re a fan now'); } saveU(); render(); },
   myteam: d => { U.team = +d.v; saveU(); toast(`${T(+d.v).name} is your team`); render(); },
   accent: d => { U.accent = d.v; saveU(); render(); }, notif: () => { if (U.notif) { U.notif = false; saveU(); render(); } else askNotif(); },
@@ -657,5 +754,5 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 // ---------------- start ----------------
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data || {}; if (d.play) A.play({ v: d.play }); else if (d.game) A.game({ v: d.game }); });
-build(); render(); if (NET.code) connect();
+build(); render(); if (paired()) connect();
 </script></body></html>
