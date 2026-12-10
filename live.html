@@ -163,6 +163,10 @@ html,body{height:100%;overflow:hidden}
 .qb{display:flex;justify-content:center;padding:14px 0;border-bottom:.5px solid var(--sep);animation:rise .34s both}.qb span{background:#fff;color:#000;font-weight:700;font-size:14px;border-radius:999px;padding:5px 13px;letter-spacing:-.01em}
 .pi .l1.g,.ph .l1.g{color:var(--mu)}
 .pi .tg{color:var(--acc);font-weight:600;font-size:15px;margin-top:6px}
+
+/* v5: pack shelf */
+.pack{margin-top:10px}.pk-team{background:linear-gradient(135deg,#0d2a4a,#0b0b0d)}.pk-player{background:linear-gradient(135deg,#3a2a05,#0b0b0d)}.pk-hl{background:linear-gradient(135deg,#2a0f45,#0b0b0d)}.pk-top{background:linear-gradient(135deg,#3d0e19,#0b0b0d)}
+.btn[disabled]{opacity:.4}
 </style></head><body>
 <div class="hd" id="hd"></div><div id="app"></div><div id="tabs"></div><div id="ov"></div><div id="ban"></div>
 <script>
@@ -381,23 +385,39 @@ const FOOD = ['subway', 'wingstop', 'chipotle', 'popeyes', 'raising canes', 'tac
 const typo = (r, s) => { if (r() < .5) s = s.toLowerCase(); if (r() < .12) s = s.replace(/([aeiou])/, '$1$1$1'); if (r() < .1) s = s.replace(/\s(the|you|your)\s/, m => ({ ' the ': ' tha ', ' you ': ' u ', ' your ': ' ur ' })[m] || m); if (r() < .08) s += ' ' + pick(r, ['😭', '💀', '😂', '🔥', '🙏', '😹', '🤣']); return s; };
 function fill(s, v, r){ return s.replace(/\{(\w+)\}/g, (m, k) => k === 'FOOD' ? pick(r, FOOD) : k === 'FOOD2' ? pick(r, FOOD2) : v[k] != null ? v[k] : m); }
 // a thread for a play, a performance or a game
-function thread(id, kind, v, heat, teams){
-  const r = rng('t' + id), n = clamp(Math.round(9 + heat * 2.6 + r() * 6), 7, 34), out = [];
+// a thread is an open-ended stream: comment k of a play arrives about (k / R)^1.35 seconds after it, R set by how big
+// the play is, so a big play fills with hundreds of people in a few minutes and keeps going
+function threadCtx(id, kind, v, heat){
   const lines = []; const add = (k, w) => { for (let i = 0; i < w; i++) lines.push(k); };
   if (v.cats) v.cats.forEach(([k, w]) => add(k, w));
   else if (kind === 'perf') { if (v.good) add('perfGood', 7); else { add('perfBad', 7); if (v.FGA >= 6 && v.FGM / v.FGA < .4) add('perfBadFG', 3); if (v.TO >= 3) add('perfBadTO', 3); } }
   else if (v.pre) add('pre', 8);
   else { add('game', 5); if (v.blowout) add('blowout', 3); else if (v.close) add('close', 2); }
-  const used = new Set();
-  for (let i = 0; i < n; i++) {
-    let cat = SAY[pick(r, lines)] || SAY.game, raw = pick(r, cat), tries = 0; while (used.has(raw) && tries++ < 12) { cat = SAY[pick(r, lines)] || SAY.game; raw = pick(r, cat); } if (used.has(raw)) continue; used.add(raw);
-    const p = person(id + ':' + i, teams), txt = typo(r, fill(raw, v, r));
-    const up = Math.max(1, Math.round(Math.pow(r(), 2.2) * (heat * 30 + 40))) , reps = r() < .5 ? Math.max(1, Math.round(Math.pow(r(), 2) * up * .6)) : 0;
-    const ago = /d$/.test(v.ago || '') ? v.ago : (r() < .7 ? (1 + Math.floor(r() * 50)) + 'm' : (1 + Math.floor(r() * 5)) + 'h'); out.push({ id: id + ':' + i, p, txt, up, reps, ago, d: Math.round(2 + Math.pow(r(), 2.2) * 540) });
-  }
-  return out.sort((a, b) => b.up - a.up);
+  return { id, kind, v, heat, lines, used: new Map() };
 }
-const replies = (c, teams) => { const r = rng('r' + c.id), n = Math.min(c.reps, 3 + Math.floor(r() * 3)); return Array.from({ length: n }, (_, i) => ({ id: c.id + 'r' + i, p: person(c.id + 'r' + i, teams), txt: typo(r, pick(r, SAY.reply)), up: Math.max(1, Math.round(r() * c.up * .3)), reps: 0, d: (c.d || 0) + 6 + Math.round(Math.pow(r(), 1.5) * 110) })); };
+const VARY_END = ['', '', '', '', ' fr', ' 😭', ' lol', ' bro', ' ong', ' 💀', ' lmao', '!!', ' frfr', ' no way', ' 😂', ' ...'];
+const VARY_START = ['', '', '', '', '', 'nah ', 'yo ', 'bro ', 'ngl ', 'lmaooo ', 'man ', 'BRO ', 'wait '];
+function genC(ctx, k, teams){
+  const r = rng('t' + ctx.id + ':' + k); let txt = '', tries = 0;
+  do { const cat = SAY[pick(r, ctx.lines)] || SAY.game; txt = fill(pick(r, cat), ctx.v, r); tries++; } while ((ctx.used.get(txt) || 0) >= 1 + Math.floor(k / 60) && tries < 8);
+  ctx.used.set(txt, (ctx.used.get(txt) || 0) + 1);
+  if ((ctx.used.get(txt) || 0) > 1 || r() < .3) { txt = pick(r, VARY_START) + txt + pick(r, VARY_END); if (r() < .12) txt = txt.toUpperCase(); }
+  txt = typo(r, txt);
+  const p = person(ctx.id + ':' + k, teams), early = 1 / (1 + k / 30);
+  const up = Math.max(1, Math.round(Math.pow(r(), 1.8) * (ctx.heat * 260 + 120) * early + r() * 6));
+  const reps = r() < .55 ? Math.max(1, Math.round(Math.pow(r(), 1.6) * Math.min(160, up * .25) + 1)) : 0;
+  const ago = /d$/.test(ctx.v.ago || '') ? ctx.v.ago : (r() < .7 ? (1 + Math.floor(r() * 50)) + 'm' : (1 + Math.floor(r() * 5)) + 'h');
+  return { id: ctx.id + ':' + k, k, p, txt, up, reps, ago };
+}
+const rateOf = heat => .9 + Math.max(.4, heat) * .55;
+const arriveAt = (k, heat) => Math.pow(k / rateOf(heat), 1.35);
+const arrivedBy = (age, heat) => Math.floor(rateOf(heat) * Math.pow(Math.max(0, age), 1 / 1.35)) + 1;
+// kept for older callers: a fixed slice of the stream
+function thread(id, kind, v, heat, teams){ const ctx = threadCtx(id, kind, v, heat); return Array.from({ length: 30 }, (_, k) => genC(ctx, k, teams)).map(c => Object.assign(c, { d: arriveAt(c.k, heat) })).sort((a, b) => b.up - a.up); }
+// replies arrive under a comment a few seconds apart; j-th reply at d + 3 + 4·j^1.3
+const repAt = (c, j) => c.d + 2 + 2.2 * Math.pow(j, 1.25);
+const repsBy = (c, age) => c.reps ? Math.min(c.reps, age >= 1e8 ? c.reps : Math.max(0, Math.floor(Math.pow(Math.max(0, age - c.d - 2) / 2.2, 1 / 1.25)) + (age - c.d >= 2 ? 1 : 0))) : 0;
+const replies = (c, teams, n) => { const out = []; for (let j = 0; j < Math.min(n == null ? c.reps : n, c.reps); j++) { const r = rng('r' + c.id + ':' + j); out.push({ id: c.id + 'r' + j, p: person(c.id + 'r' + j, teams), txt: typo(r, (r() < .25 ? pick(r, VARY_START) : '') + pick(r, SAY.reply) + (r() < .25 ? pick(r, VARY_END) : '')), up: Math.max(1, Math.round(r() * c.up * .25)), reps: 0, d: repAt(c, j) }); } return out; };
 
 // =====================================================================================================
 // Plays: every play gets a score out of 10, a headline, the player's line at that moment and one fact.
@@ -537,7 +557,7 @@ const shortName = n => { const a = String(n || '').split(' '); return a.length >
 // the reactions count and the three most used emoji, like the app's reaction bar
 const REM = ['🔥', '🐐', '😭', '💀', '🥶', '🎯', '🧹', '😤', '🍿', '👑', '🤯', '😹'];
 function reacts(id, s){ const r = rng('x' + id), n = Math.round(Math.pow(s / 10, 2.2) * 900 + r() * 40), mine = U.react[id]; const em = []; while (em.length < 3) { const e = pick(r, REM); if (!em.includes(e)) em.push(e); } if (mine && !em.includes(mine)) em[2] = mine; return { n: n + (mine ? 1 : 0), em, mine }; }
-const ncom = (id, s) => { const r = rng('c' + id); return Math.round(Math.pow(Math.max(.5, s) / 10, 1.5) * 900 + 25 + r() * 40); };
+const ncomOld = (id, s) => { const r = rng('c' + id); return Math.round(Math.pow(Math.max(.5, s) / 10, 1.5) * 900 + 25 + r() * 40); };
 
 // ---------------- your coins, streak and picks ----------------
 function streakState(){ const t = todayKey(), y = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })(); return { claimed: U.streak.last === t, next: U.streak.last === y || U.streak.last === t ? U.streak.n + (U.streak.last === t ? 0 : 1) : 1 }; }
@@ -558,21 +578,48 @@ const predRecord = () => { let w = 0, l = 0; for (const id in U.preds) { const p
 // Play cards: from play packs. A pack pulls from real plays in your league; the play's score sets its rarity, and high scores are rare pulls.
 // Top performer cards: each finished day's best PG, SG, SF, PF and C. Buy them in the Cards tab; better games cost more.
 // Team card: only for YOUR team (never in packs). It pays coins every time your team wins, more at higher levels.
-const PACK = 120;
+
 if (U.pv !== 3) { U.pool = []; U.pv = 3; }
 U.pool = U.pool || []; U.pcards = U.pcards || {}; U.tcards = U.tcards || {}; U.team = U.team == null ? null : U.team; U.seenWins = U.seenWins || {};
-function poolAdd(plays){ let ch = false; const ids = new Set(U.pool.map(x => x.id)); plays.filter(x => x.s >= 2.5 && (x.made || x.blk || x.stl)).forEach(x => { if (ids.has(x.id)) return; ids.add(x.id); U.pool.push({ id: x.id, title: x.title, who: x.who, pid: x.pid, tid: x.tid, s: x.s, date: x.date, road: x.road, home: x.home, p: x.p, t: x.t, rs: x.rs, hs: x.hs, txt: x.txt, g: x.g, tags: x.tags.filter(t => typeof t === 'string').slice(0, 4) }); ch = true; }); if (ch) { U.pool = U.pool.sort((a, b) => b.s - a.s).slice(0, 400); saveU(); } }
-function openPack(){
-  if (U.pool.length < 6) { toast('Not enough plays yet. Watch a game in Hoop Land or open a few finished games first.'); return; }
-  if (U.packs > 0) U.packs--; else if (U.coins < PACK) { toast(`You need ${PACK} coins`); return; } else addCoins(-PACK, 'Opened a play pack');
-  // each slot: usually a play, sometimes (about 1 in 6) one of the recent days' top performers
-  const tops = topCands(), got = [];
-  for (let k = 0; k < 3; k++) {
-    if (tops.length && Math.random() < .17) { const w = tops.map(x => Math.exp(-x.s * .5)); let r = Math.random() * w.reduce((a, b) => a + b, 0), t = tops[0]; for (let i = 0; i < tops.length; i++) { r -= w[i]; if (r <= 0) { t = tops[i]; break; } } got.push(t); continue; }
-    const w = U.pool.map(x => Math.exp(-x.s * .62) * (got.includes(x) ? 0 : 1)); let r = Math.random() * w.reduce((a, b) => a + b, 0), pk = U.pool[0]; for (let i = 0; i < U.pool.length; i++) { r -= w[i]; if (r <= 0) { pk = U.pool[i]; break; } } got.push(pk); }
-  got.forEach(x => { const c = U.pcards[x.id]; if (c) c.n = (c.n || 1) + 1; else U.pcards[x.id] = Object.assign({ n: 1, at: Date.now() }, x); });
-  saveU(); UI.sheet = { t: 'reveal', ids: got.map(x => x.id) }; render();
+function poolAdd(plays){ let ch = false; const ids = new Set(U.pool.map(x => x.id)); plays.filter(x => x.s >= 2.5 && (x.made || x.blk || x.stl)).forEach(x => { if (ids.has(x.id)) return; ids.add(x.id); U.pool.push({ id: x.id, title: x.title, who: x.who, pid: x.pid, tid: x.tid, s: x.s, date: x.date, road: x.road, home: x.home, p: x.p, t: x.t, rs: x.rs, hs: x.hs, txt: x.txt, g: x.g, tags: x.tags.filter(t => typeof t === 'string').slice(0, 4) }); ch = true; }); if (ch) { U.pool = U.pool.sort((a, b) => b.s - a.s).slice(0, 1500); saveU(); } }
+// packs: what's in them, what they cost, and what you choose before opening (a team, a player)
+const PACKS = [
+  { k: 'play', n: 'Play pack', c: 120, e: '🎞️', d: '3 plays from around the league. About 1 in 6 slots is a Top performer card.' },
+  { k: 'team', n: 'Team pack', c: 180, e: '🏟️', d: '3 plays by one team’s players. You pick the team.', pick: 'team' },
+  { k: 'player', n: 'Player pack', c: 260, e: '⭐', d: '3 plays by one player. You pick him.', pick: 'player' },
+  { k: 'hl', n: 'Highlight pack', c: 420, e: '💎', d: '3 plays, every one Rare or better, with much better Legendary odds.' },
+  { k: 'top', n: 'Top performers pack', c: 320, e: '🏆', d: '3 Top PG/SG/SF/PF/C cards from the last week’s games.' }
+];
+const PACK = PACKS[0].c;
+function wPick(arr, wf, not){ const w = arr.map(x => not.includes(x) ? 0 : wf(x)), W = w.reduce((a, b) => a + b, 0); if (W <= 0) return null; let r = Math.random() * W; for (let i = 0; i < arr.length; i++) { r -= w[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; }
+function packPool(k, arg){
+  if (k === 'team') return U.pool.filter(x => x.tid === arg);
+  if (k === 'player') return U.pool.filter(x => x.pid === arg);
+  if (k === 'hl') return U.pool.filter(x => x.s >= 5.5);
+  if (k === 'top') return topCands();
+  return U.pool;
 }
+const packMin = k => k === 'player' ? 2 : 3;
+function packReady(k, arg){ const pk = PACKS.find(p => p.k === k); if (pk.pick && arg == null) return true; return packPool(k, arg).length >= packMin(k); }
+function openPack(k, arg){
+  k = k || 'play'; const pk = PACKS.find(p => p.k === k);
+  if (pk.pick && arg == null) { UI.sheet = { t: 'packpick', k }; UI.ppq = ''; render(); return; }
+  const pool = packPool(k, arg);
+  if (k === 'play' && U.pool.length < 6 || pool.length < packMin(k)) { toast(k === 'top' ? 'Top performer cards show up after a day of games' : 'Not enough plays for this pack yet. Watch or sim more games.'); return; }
+  const free = k === 'play' && U.packs > 0; if (!free && U.coins < pk.c) { toast(`You need ${pk.c} coins`); return; }
+  if (free) U.packs--; else addCoins(-pk.c, 'Opened a ' + pk.n.toLowerCase() + (k === 'team' ? ` (${T(arg).name})` : k === 'player' && PL[arg] ? ` (${PL[arg].name})` : ''));
+  const tops = topCands(), got = [], wf = k === 'hl' ? x => Math.exp(-x.s * .3) : k === 'top' ? x => Math.exp(-x.s * .4) : x => Math.exp(-x.s * .62);
+  for (let i = 0; i < 3; i++) {
+    if (k === 'play' && tops.length && Math.random() < .17) { const t = wPick(tops, x => Math.exp(-x.s * .5), got); if (t) { got.push(t); continue; } }
+    const x = wPick(pool, wf, got); if (x) got.push(x);
+  }
+  got.forEach(x => { const c = U.pcards[x.id]; if (c) c.n = (c.n || 1) + 1; else U.pcards[x.id] = Object.assign({ n: 1, at: Date.now() }, x); });
+  UI.lastPack = { k, arg }; saveU(); UI.sheet = { t: 'reveal', ids: got.map(x => x.id), k }; render();
+}
+// sets: collect 10 different plays from a team for a payout
+const SET_N = 10, SET_PAY = 150;
+function setProgress(){ const by = {}; Object.values(U.pcards).forEach(c => { if (!c.top && c.tid != null) by[c.tid] = (by[c.tid] || 0) + 1; }); return by; }
+function claimSet(t){ U.sets = U.sets || {}; if (U.sets[t] || (setProgress()[t] || 0) < SET_N) return; U.sets[t] = 1; addCoins(SET_PAY, `${T(t).name} set complete`); toast(`${T(t).name} set complete · +${SET_PAY} coins`); saveU(); render(); }
 const sellVal = s => [10, 20, 40, 80, 160, 320, 700][rarOf(s)];
 function sellCard(id){ const c = U.pcards[id]; if (!c) return; const v = sellVal(c.s); if (c.n > 1) c.n--; else delete U.pcards[id]; addCoins(v, `Sold ${c.title}`); toast(`Sold for ${v} coins`); UI.sheet = null; render(); }
 // the best PG, SG, SF, PF and C of each finished day (last week), as cards that can come out of packs
@@ -749,7 +796,7 @@ function vPlayHub(){
 }
 
 // ---------------- screens ----------------
-const UI = { tab: LS.get('hll_tab', 'home'), stack: [], date: null, gseg: 'plays', rseg: 'mvp', cseg: 'packs', pseg: 'draft', more: {}, open: {}, sheet: null, banner: null, seenAl: new Set(), alPrimed: false, pairIn: '', sort: null, pf: 'key', slip: [], stake: 25, coinAt: 0 };
+const UI = { cmax: {}, tab: LS.get('hll_tab', 'home'), stack: [], date: null, gseg: 'plays', rseg: 'mvp', cseg: 'packs', pseg: 'draft', more: {}, open: {}, sheet: null, banner: null, seenAl: new Set(), alPrimed: false, pairIn: '', sort: null, pf: 'key', slip: [], stake: 25, coinAt: 0 };
 if (UI.tab === 'me' || UI.tab === 'ranks0') UI.tab = 'home';
 if (U.accent === '#2BD96F') { U.accent = '#7B6CFF'; saveU(); }
 U.my = U.my || {}; U.votes = U.votes || {}; U.fanOf = U.fanOf || []; U.fanPts = U.fanPts || {};
@@ -810,33 +857,38 @@ function findPlay(id){ const [date, r, h] = id.split('|'); const g = findGame(da
 function findPerf(id){ const [date, pid] = id.split('|'); for (const g of games(date)) { const b = boxOf(g); if (!b) continue; const P0 = perfsOf(b, Object.assign({}, g, gState(g).fin ? { fin: true } : {})).find(p => String(p.pid) === pid); if (P0) return { pf: P0, box: b, g }; } return null; }
 
 // ---- threads that fill in live: each comment shows up some seconds after the play ----
-const TH = new Map();
-function threadM(id, kind, v, heat, teams){ const k = id + '#' + kind; let t = TH.get(k); if (!t) { t = thread(id, kind, v, heat, teams); TH.set(k, t); if (TH.size > 400) TH.delete(TH.keys().next().value); } return t; }
-function liveThread(id, kind, v, heat, teams){ const all = threadM(id, kind, v, heat, teams), age = ageOf(id), total = ncom(id, heat);
-  const vis = age >= 1e8 ? all : all.filter(c => c.d <= age).map(c => Object.assign({}, c, { ago: agoS(age - c.d) }));
-  const n = age >= 1e8 ? total : Math.round(total * Math.min(1, Math.pow(age / 420, .6))); return { list: vis, n: Math.max(vis.length, n) + (U.my[id] || []).length, live: age < 900 }; }
+const TC = new Map();
+// the stream for one play/performance/game: how many people have commented by now, newest first or top
+function liveThread(id, kind, v, heat, teams, want){
+  const key = id + '#' + kind; let e = TC.get(key); if (!e) { e = { ctx: threadCtx(id, kind, v, heat), arr: [] }; TC.set(key, e); if (TC.size > 300) TC.delete(TC.keys().next().value); }
+  const age = ageOf(id), old = age >= 1e8, K = old ? Math.round(40 + Math.max(.5, heat) * 34) : Math.min(450, arrivedBy(age, heat));
+  const m = Math.min(K, want || K); while (e.arr.length < m) e.arr.push(genC(e.ctx, e.arr.length, teams));
+  const list = e.arr.slice(0, m).map(c => { const d = old ? 0 : arriveAt(c.k, heat), since = old ? 1e9 : age - d;
+    return Object.assign({}, c, { d, age0: old ? null : age, up: old ? c.up : Math.max(1, Math.round(c.up * Math.min(1, .04 + since / 150))), ago: old ? c.ago : agoS(since) }); });
+  return { list, K, n: Math.round(K * (3 + Math.max(.5, heat) * 1.6)) + (U.my[id] || []).length, live: !old && age < 900 };
+}
 function playVars(x){ const p = PL[x.pid] || { name: x.who }; const tm = x.runA >= 8 && x.runTm != null ? x.runTm : x.tid;
   return { cats: playCats(x), L: lastName(p.name) || 'him', F: (p.name || '').split(' ')[0], T: T(tm).name, O: T(tm === x.road ? x.home : x.road).name, N: x.g3 || 2, FT: x.ft || 15, A: x.ast ? lastName(x.ast) : 'him', RUN: `${x.runA}-${x.runB}`, ago: agoTxt(x.date, '') }; }
-const playThread = x => liveThread(x.id, 'play', playVars(x), x.s, [x.road, x.home]);
+const playThread = (x, want) => liveThread(x.id, 'play', playVars(x), x.s, [x.road, x.home], want);
 
 // ---- the comment pieces ----
 function fanBadges(p){ if (!p.fans.length) return ''; return `<div class="fans">${p.fans.slice(0, 4).map((f, i) => { const pl = f.pid != null ? PL[f.pid] : null; const ic = f.team != null ? lg(f.team, 'xs') : pl ? `<span class="mini" style="background:${esc(pl.c)}">${esc(initials(pl.name))}</span>` : ''; return `<span>${ic}${i < 2 ? `<b>${rankTxt(f.rk)}</b>` : rankTxt(f.rk)}</span>`; }).join('')}${p.extra ? `<span>+${p.extra}</span>` : ''}</div>`; }
 function cavH(p, sz){ const st = sz ? `width:${sz}px;height:${sz}px;font-size:${Math.round(sz * .4)}px;` : ''; return p.av.logo != null ? `<span class="cav ${p.ver ? 'ring' : ''}" style="${st}background:#111">${lg(p.av.logo, sz && sz < 30 ? 'xs' : 'md')}</span>` : `<span class="cav ${p.ver ? 'ring' : ''}" style="${st}background:${p.av.col}">${esc(p.av.txt)}${!sz && p.team != null && p.fans.length ? `<span class="tb">${lg(p.team, 'xs')}</span>` : ''}</span>`; }
 function cmH(c, teams, isRep){
   const vote = U.votes[c.id] || 0, up = c.up + (vote > 0 ? 1 : 0) - (vote < 0 ? 1 : 0), open = UI.open[c.id];
-  const reps = c.reps && !isRep ? replies(c, teams).filter(r => r.d <= (c.age0 == null ? 1e9 : c.age0)) : [];
+  const rv = c.reps && !isRep ? repsBy(c, c.age0 == null ? 1e9 : c.age0) : 0, shown = Math.min(rv, (open || 0) * 10), reps = shown ? replies(c, teams, shown) : [];
   return `<div data-k="c${esc(c.id)}" class="cw"><div class="cm ${c.p.ver && !isRep ? 'hi' : ''}">${cavH(c.p)}<div class="b"><div class="u">${esc(c.p.h)}${c.p.ver ? '<span class="v"></span>' : ''}${c.p.flair ? `<span>${c.p.flair}</span>` : ''}</div><div class="tx">${esc(c.txt)}</div>${fanBadges(c.p)}
     <div class="meta"><span>${esc(c.ago || 'now')}</span><span class="rp">Reply</span><span class="sp"></span><span class="up ${vote > 0 ? 'me' : ''}" data-a="vote" data-v="${esc(c.id)}" data-d="1">▲ ${up}</span><span class="dn ${vote < 0 ? 'me' : ''}" data-a="vote" data-v="${esc(c.id)}" data-d="-1">▼</span></div></div></div>
-    ${reps.length ? (open ? `<div class="reps">${reps.map(r => cmH(Object.assign(r, { ago: c.age0 == null ? c.ago : agoS(c.age0 - r.d) }), teams, true)).join('')}</div>` : `<button class="vr" data-a="openr" data-v="${esc(c.id)}">View ${reps.length} ${reps.length === 1 ? 'reply' : 'replies'}</button>`) : ''}</div>`;
+    ${reps.length ? `<div class="reps">${reps.map(r => cmH(Object.assign(r, { ago: c.age0 == null ? c.ago : agoS(c.age0 - r.d) }), teams, true)).join('')}</div>` : ''}${rv > shown ? `<button class="vr" data-a="openr" data-v="${esc(c.id)}">View ${shown ? fmtK(rv - shown) + ' more' : fmtK(rv)} ${rv - shown === 1 ? 'reply' : 'replies'}</button>` : ''}</div>`;
 }
 function myPerson(teams){ const fans = U.fanOf.map(k => { const [t, id] = k.split(':'); return t === 't' ? { team: +id, rk: myRank(k) } : { pid: +id, rk: myRank(k) }; }).sort((a, b) => a.rk - b.rk); return { h: (U.name || 'you').toLowerCase().replace(/\s+/g, ''), ver: false, flair: U.streak.n >= 3 ? '🔥' : '', av: { col: U.accent, txt: initials(U.name || 'You').slice(0, 1) }, fans, extra: 0, team: U.team }; }
 const myRank = k => Math.max(1, Math.round(90000 / (1 + (U.fanPts[k] || 0) * 6 + U.karma * .5)));
 function commentsH(id, th, teams, title){
   const age = ageOf(id), sort = UI.sort || (th.live ? 'new' : 'top');
   const mine = (U.my[id] || []).map((m, i) => ({ id: id + ':me' + i, p: myPerson(teams), txt: m.txt, up: 1, reps: 0, ago: agoS((Date.now() - m.at) / 1000), d: 1e9 }));
-  const list = th.list.map(c => Object.assign({ age0: age >= 1e8 ? null : age }, c)), sorted = sort === 'new' ? list.slice().sort((a, b) => b.d - a.d) : list;
+  const list = th.list.map(c => Object.assign({ age0: age >= 1e8 ? null : age }, c)), all = sort === 'new' ? list.slice().sort((a, b) => b.d - a.d || (b.k || 0) - (a.k || 0)) : list.slice().sort((a, b) => b.up - a.up), lim = UI.cmax[id] || 40, sorted = all.slice(0, lim);
   return `<div class="chd"><span>${title || 'Comments'}</span><span class="mu">${fmtK(th.n)}</span>${th.live ? '<span class="lvp">LIVE</span>' : ''}<span class="sp"></span><button class="top" data-a="sortc">${sort === 'new' ? 'Newest' : 'Top'} ▾</button></div>
-    <div class="bleed">${mine.concat(sorted).map(c => cmH(c, teams)).join('') || '<div class="empty sm">No comments yet. They roll in as people watch.</div>'}</div>`;
+    <div class="bleed">${mine.concat(sorted).map(c => cmH(c, teams)).join('') || '<div class="empty sm">No comments yet. They roll in as people watch.</div>'}</div>${all.length > lim ? `<button class="vr" style="margin:10px 0 0" data-a="cmore" data-v="${esc(id)}">Show more comments</button>` : ''}`;
 }
 
 // ---- rows ----
@@ -848,7 +900,7 @@ function withBanners(E, keep){ const out = []; let prevP = null; E.forEach(x => 
   return out.filter((x, i) => !(x.mk && out[i + 1] && out[i + 1].mk && x.mk === 'end' && out[i + 1].mk === 'end')); }
 function playItem(x){
   if (x.mk) return bannerH(x);
-  const p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid }, th = playThread(x), r = reacts(x.id, x.s), age = ageOf(x.id); const PV = UI._pv || (UI._pv = new Set()), top = th.list.find(c => !PV.has(c.txt)) || th.list[0]; if (top) PV.add(top.txt);
+  const p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid }, th = playThread(x, 20), r = reacts(x.id, x.s), age = ageOf(x.id); const PV = UI._pv || (UI._pv = new Set()), cand = th.list.slice().sort((a, c) => c.up - a.up), top = cand.find(c => !PV.has(c.txt)) || cand[0]; if (top) PV.add(top.txt);
   const when = age < 1e8 ? agoS(age) : agoTxt(x.date, '');
   return `<div class="pi" data-a="play" data-v="${esc(x.id)}" data-k="p${esc(x.id)}"><div class="av">${face(Object.assign({}, p, { tid: x.tid }), 'width:62px;height:62px;font-size:20px')}</div><div class="c">
     <div class="top">${lg(x.road, 'xs')}<span class="sc">${x.rs}-${x.hs}</span>${lg(x.home, 'xs')}<span>${qLabel(x.p, regOf())} ${clk(x.t)}${when ? ' · ' + when : ''}</span><span class="rt">${vee(x.s)}</span></div>
@@ -911,9 +963,9 @@ function gameHead(g, s){ const r = T(g.road), h = T(g.home); return `<div class=
 // game chat: while a game is live, people react to the plays as they happen
 function gameChat(g, s, b){
   const id = 'game|' + gid(g), teams = [g.road, g.home];
-  if (s.live && s.box) { const E = livePlaysE(), out = []; E.slice(-60).filter(x => !x.mk).forEach(x => { const th = playThread(x); th.list.slice(0, x.s >= 6 ? 6 : x.s >= 3.5 ? 4 : 2).forEach(c => out.push(Object.assign({}, c, { id: 'gc' + c.id, d: (SEEN[x.id] || Date.now()) / 1000 + c.d }))); });
-    const now = Date.now() / 1000; const list = out.filter(c => c.d <= now).sort((a, b) => b.d - a.d).slice(0, 80).map(c => Object.assign(c, { ago: agoS(now - c.d), age0: null }));
-    return commentsH(id, { list, n: Math.round(list.length * 23.7) + 140, live: true }, teams, 'Game chat'); }
+  if (s.live && s.box) { const E = livePlaysE(), out = []; E.slice(-60).filter(x => !x.mk).forEach(x => { const th = playThread(x, 12); th.list.slice(0, x.s >= 6 ? 12 : x.s >= 3.5 ? 7 : 3).forEach(c => out.push(Object.assign({}, c, { id: 'gc' + c.id, d: (SEEN[x.id] || Date.now()) / 1000 + c.d }))); });
+    const now = Date.now() / 1000; const list = out.filter(c => c.d <= now).sort((a, b) => b.d - a.d).slice(0, 200).map(c => Object.assign(c, { ago: agoS(now - c.d), age0: null }));
+    return commentsH(id, { list, n: Math.round(list.length * 41.3) + 900, live: true }, teams, 'Game chat'); }
   const blow = Math.abs((s.rs || 0) - (s.hs || 0)) >= 18, top = b ? perfsOf(b, Object.assign({}, g, { fin: true })).sort((a, c) => c.fps - a.fps)[0] : null, tp = top ? PL[top.pid] || { name: top.n } : PLIST.find(p => p.tid === g.home), tp2 = PLIST.find(p => p.tid === g.road);
   const th = liveThread(id + (s.pre ? '|pre' : ''), 'game', { L: tp ? lastName(tp.name) : 'him', L2: tp2 ? lastName(tp2.name) : 'other guy', T: T(g.home).name, O: T(g.road).name, D: Math.abs((s.rs || 0) - (s.hs || 0)), blowout: blow, close: s.fin && Math.abs((s.rs || 0) - (s.hs || 0)) <= 4, pre: !!s.pre, ago: agoTxt(g.date, '') }, s.fin ? 6 : 3, teams);
   return commentsH(id, th, teams, 'Game chat');
@@ -963,7 +1015,7 @@ function vPlay(v){
     ${(x.facts || []).length ? `<div class="facts">${x.facts.map(([e, t]) => `<div><span>${e}</span> ${esc(t)}</div>`).join('')}</div>` : ''}
     ${(x.tags || []).length ? `<div class="tags">${x.tags.map(t => `<span>${esc(typeof t === 'string' ? t : t.t)}</span>`).join('')}</div>` : ''}
     <p class="mu" style="font-size:15px;padding:4px 0 0">${esc(x.txt)}</p>
-    ${x.pid != null ? `<button class="pbtn" data-a="perf" data-v="${esc(pfId)}">${esc(lastName(p.name))}’s game</button>` : ''}</div>
+    ${x.pid != null ? `<button class="pbtn" data-a="perf" data-v="${esc(pfId)}">View performance</button>` : ''}</div>
     <div class="rxl"><button class="cnt ${r.mine ? 'mine' : ''}" data-a="rx" data-v="${esc(x.id)}">${r.mine ? `<span class="em1">${r.mine}</span>` : IC.smile}${fmtK(r.n)}</button><span class="cnt">${IC.bubble}${fmtK(th.n)}</span><span class="sp"></span><span class="mu sm">${age < 1e8 ? agoS(age) + ' ago' : esc(dShort(x.date))} · ${fmtK(Math.round(r.n * 18))} views</span></div>
     ${UI.rxOpen === x.id ? `<div class="rxp">${REM.map(e => `<button class="${r.mine === e ? 'on' : ''}" data-a="react" data-v="${esc(x.id)}" data-e="${e}">${e}</button>`).join('')}</div>` : ''}
     ${commentsH(x.id, th, [x.road, x.home])}`;
@@ -1006,7 +1058,13 @@ function cardH(c, big){ const R = RAR[rarOf(c.s)], p = PL[c.pid] || { name: c.wh
   return `<div class="card ${big ? 'reveal' : ''}" style="--t1:${R[3]};--t2:${R[4]};--tb:${R[2]}" data-a="cardv" data-v="${esc(c.id)}"><span class="k">${c.top ? 'TOP ' + esc(c.top) : R[0]}</span><span class="v">${vee(c.s)}</span><div class="mid">${face(Object.assign({}, p, { tid: c.tid }), 'width:72px;height:72px;font-size:22px')}</div><b>${esc(c.top ? shortName(c.who) : c.title)}</b><small>${esc(c.top ? c.line : shortName(c.who))}</small><small>${c.top ? '' : `${esc(T(c.road).ab)} ${c.rs}-${c.hs} ${esc(T(c.home).ab)} · `}${esc(dShort(c.date))}${c.n > 1 ? ` · ×${c.n}` : ''}</small></div>`; }
 function vCards(){
   const seg = `<div class="seg">${[['packs', 'Packs'], ['mine', 'Collection'], ['team', 'Team card']].map(([k, n]) => `<button class="${UI.cseg === k ? 'on' : ''}" data-a="cseg" data-v="${k}">${n}</button>`).join('')}</div>`;
-  if (UI.cseg === 'mine') { const ids = Object.keys(U.pcards).sort((a, b) => U.pcards[b].s - U.pcards[a].s); return seg + `<div class="stat3" style="margin:12px 0"><div><b>${ids.length}</b><small>Cards</small></div><div><b>${ids.filter(i => rarOf(U.pcards[i].s) >= 3).length}</b><small>Epic or better</small></div><div><b>🪙 ${fmtK(U.coins)}</b><small>Coins</small></div></div>${ids.length ? `<div class="cards">${ids.map(i => cardH(U.pcards[i])).join('')}</div>` : '<div class="empty">No cards yet. Open a play pack!</div>'}`; }
+  if (UI.cseg === 'mine') { const f = UI.cf || 'all', fanT = U.fanOf.filter(k => k[0] === 't').map(k => +k.slice(2)), fanP = U.fanOf.filter(k => k[0] === 'p').map(k => +k.slice(2));
+    const all = Object.keys(U.pcards).sort((a, b) => U.pcards[b].s - U.pcards[a].s), ids = all.filter(i => { const c = U.pcards[i]; return f === 'all' || (f === 'epic' && rarOf(c.s) >= 3) || (f === 'top' && c.top) || (f === 'my' && c.tid === U.team) || (f === 'fan' && (fanT.includes(c.tid) || fanP.includes(c.pid))); });
+    const sp = setProgress(), setTs = Object.keys(sp).map(Number).sort((a, b) => (b === U.team) - (a === U.team) || sp[b] - sp[a]).slice(0, 6); U.sets = U.sets || {};
+    return seg + `<div class="stat3" style="margin:12px 0"><div><b>${all.length}</b><small>Cards</small></div><div><b>${all.filter(i => rarOf(U.pcards[i].s) >= 3).length}</b><small>Epic or better</small></div><div><b>🪙 ${fmtK(U.coins)}</b><small>Coins</small></div></div>
+    ${setTs.length ? `<div class="sh" style="padding-top:8px"><h2>Team sets</h2><span class="mu sm">${SET_N} plays · +${SET_PAY}</span></div><div class="list">${setTs.map(t => { const n = Math.min(SET_N, sp[t]), done = U.sets[t]; return `<div class="row">${lg(t, 'md')}<div class="m"><b>${esc(T(t).name)}</b><div class="pg"><i style="width:${n / SET_N * 100}%"></i></div></div>${done ? '<span class="ok">✓</span>' : n >= SET_N ? `<button class="btn sm" data-a="cset" data-v="${t}">+${SET_PAY}</button>` : `<span class="mu sm">${n}/${SET_N}</span>`}</div>`; }).join('')}</div>` : ''}
+    <div class="chips" style="margin-top:14px">${[['all', 'All'], ['epic', 'Epic+'], ['top', 'Top performers'], ['my', 'My team'], ['fan', 'Fan faves']].map(([k, n]) => `<button class="${f === k ? 'on' : ''}" data-a="cf" data-v="${k}">${n}</button>`).join('')}</div>
+    ${ids.length ? `<div class="cards">${ids.map(i => cardH(U.pcards[i])).join('')}</div>` : `<div class="empty">${all.length ? 'No cards match this filter.' : 'No cards yet. Open a pack!'}</div>`}`; }
   if (UI.cseg === 'team') { const t = U.team, c = t != null ? U.tcards[t] : null;
     if (t == null) return seg + `<div class="empty">Pick your team first: open any team page and tap <b style="color:#fff">Make this my team</b>, or choose it in your profile.</div>`;
     const tt = T(t); return seg + `<div class="card" style="--t1:${esc(tt.c1)};--t2:#0b0b0b;--tb:${c ? RAR[Math.min(6, c.lvl + 1)][2] : '#555'};min-height:300px;margin-top:14px"><span class="k">${c ? `Level ${c.lvl} team card` : 'Team card'}</span><div class="mid">${lg(t, 'xl')}</div><b style="font-size:22px">${esc(tt.full || tt.name)}</b><small>${tt.w}-${tt.l}${c ? ` · earned 🪙 ${c.earned || 0}` : ''}</small></div>
@@ -1014,7 +1072,7 @@ function vCards(){
       <button class="btn w" data-a="buyteam" ${c && c.lvl >= 5 ? 'disabled' : ''}>${c ? (c.lvl >= 5 ? 'Max level' : `Upgrade · 🪙 ${teamCost(c.lvl)}`) : `Buy · 🪙 ${teamCost(0)}`}</button>`; }
   const ds = dateList().filter(d => d <= curDate()).reverse(); let tops = []; let td = null;
   for (const d of ds.slice(0, 4)) { const dd = dayData(d); if (dd.perfs.length && !games(d).some(g => gState(g).live)) { td = d; POS5.forEach(k => { const best = dd.perfs.filter(p => p.pos === k).sort((a, b) => b.sc - a.sc)[0]; if (best) tops.push(Object.assign({ cid: 'top|' + d + '|' + k }, best)); }); break; } }
-  return seg + `<div style="height:12px"></div><div class="pack"><div style="font-size:40px">🎞️</div><div style="flex:1"><b style="font-size:18px">Play pack</b><div class="mu sm" style="color:#ddd">3 cards: real plays from your league, and sometimes a Top PG/SG/SF/PF/C card. The play’s score sets the rarity.</div><div class="mu sm" style="margin-top:4px">${U.pool.length} plays in the pool</div></div><button class="btn" data-a="pack">${U.packs > 0 ? 'Free' : '🪙 ' + PACK}</button></div>
+  return seg + `<div style="height:12px"></div>${PACKS.map(pk => { const ok = packReady(pk.k); return `<div class="pack pk-${pk.k}" data-k="pk${pk.k}"><div style="font-size:38px">${pk.e}</div><div style="flex:1;min-width:0"><b style="font-size:18px">${pk.n}</b><div class="mu sm" style="color:#ddd">${pk.d}</div>${pk.k === 'play' ? `<div class="mu sm" style="margin-top:4px">${U.pool.length} plays in the pool</div>` : ''}</div><button class="btn" data-a="pack" data-v="${pk.k}" ${ok ? '' : 'disabled'}>${pk.k === 'play' && U.packs > 0 ? 'Free' : '🪙 ' + pk.c}</button></div>`; }).join('')}
     <div class="card2"><b class="sm">Rarity by play score</b><div class="mu sm" style="margin-top:6px;line-height:1.6">${RAR.map((r, i) => `<span style="color:${r[2]};font-weight:700">${r[0]}</span> ${i < 6 ? `${r[1]}–${RAR[i + 1][1]}` : `${r[1]}+`}`).join(' · ')}</div></div>
     ${tops.length ? `<div class="sh"><h2>Top performer cards</h2><span class="mu sm">${esc(dShort(td))}</span></div><p class="mu sm" style="margin:-4px 2px 10px">The day’s best PG, SG, SF, PF and C. You can only get them from packs.</p><div class="cards">${tops.map(c => { const id = c.id + '|top' + c.pos, own = !!U.pcards[id]; return `<div style="${own ? '' : 'opacity:.55;filter:grayscale(.6)'}">${cardH({ id, top: c.pos, who: c.n, pid: c.pid, tid: c.tid, s: c.sc, date: c.date, line: lineTxt(c.b) })}<div class="mu sm" style="text-align:center;margin-top:6px;font-weight:600">${own ? '✓ In your collection' : '🔒 Pull it from a pack'}</div></div>`; }).join('')}</div>` : ''}`;
 }
@@ -1039,7 +1097,14 @@ function vMe(){
 function sheetHtml(){
   const s = UI.sheet;
   if (s.t === 'slip') return slipSheet();
-  if (s.t === 'reveal') return `<div class="ov" data-a="close"><div class="sheet" data-stop="1"><div class="grab"></div><h2 style="text-align:center;margin:6px 0 14px">Your pack</h2><div class="cards">${s.ids.map(id => U.pcards[id] ? cardH(U.pcards[id], true) : '').join('')}</div><button class="btn w" style="margin-top:16px" data-a="close">Nice</button></div></div>`;
+  if (s.t === 'reveal') { const pk = PACKS.find(x => x.k === (s.k || 'play')), lp = UI.lastPack || {}; return `<div class="ov" data-a="close"><div class="sheet" data-stop="1"><div class="grab"></div><h2 style="text-align:center;margin:6px 0 14px">${esc(pk.n)}${lp.k === 'team' ? ' · ' + esc(T(lp.arg).name) : lp.k === 'player' && PL[lp.arg] ? ' · ' + esc(PL[lp.arg].name) : ''}</h2><div class="cards">${s.ids.map(id => U.pcards[id] ? cardH(U.pcards[id], true) : '').join('')}</div><div style="display:flex;gap:8px;margin-top:16px"><button class="btn sec" style="flex:1" data-a="close">Done</button><button class="btn" style="flex:1" data-a="packagain">Open another · 🪙 ${pk.c}</button></div></div></div>`; }
+  if (s.t === 'packpick') { const by = {}; U.pool.forEach(x => { const k = s.k === 'team' ? x.tid : x.pid; if (k != null) by[k] = (by[k] || 0) + 1; }); const min = packMin(s.k), q = (UI.ppq || '').toLowerCase();
+    let ks = Object.keys(by).map(Number).filter(k => by[k] >= min); const fan = k => U.fanOf.includes((s.k === 'team' ? 't:' : 'p:') + k) || (s.k === 'team' && k === U.team);
+    if (s.k === 'player') ks = ks.filter(k => PL[k] && (!q || PL[k].name.toLowerCase().includes(q)));
+    ks.sort((a, b) => fan(b) - fan(a) || by[b] - by[a]);
+    return `<div class="ov" data-a="close"><div class="sheet" data-stop="1"><div class="grab"></div><h2 style="margin:4px 0 4px">${s.k === 'team' ? 'Pick a team' : 'Pick a player'}</h2><p class="mu sm" style="margin-bottom:10px">Only ${s.k === 'team' ? 'teams' : 'players'} with at least ${min} plays in the pool. More plays get added as games are played.</p>
+      ${s.k === 'player' ? `<input class="inp" id="ppq" placeholder="Search players" autocomplete="off" value="${esc(UI.ppq || '')}" style="margin-bottom:8px">` : ''}
+      <div class="list">${ks.slice(0, 60).map(k => s.k === 'team' ? `<div class="row" data-a="packgo" data-v="${k}">${lg(k, 'md')}<div class="m"><b>${esc(T(k).name)}</b><small>${by[k]} plays${fan(k) ? ' · ★' : ''}</small></div><span class="mu">›</span></div>` : `<div class="row" data-a="packgo" data-v="${k}">${face(PL[k], 'width:40px;height:40px;font-size:14px')}<div class="m"><b>${esc(PL[k].name)}</b><small>${esc(PL[k].tm)} · ${by[k]} plays${fan(k) ? ' · ★' : ''}</small></div><span class="mu">›</span></div>`).join('') || '<div class="empty sm">Nobody matches yet.</div>'}</div></div></div>`; }
   if (s.t === 'card') { const c = U.pcards[s.id]; if (!c) return ''; return `<div class="ov" data-a="close"><div class="sheet" data-stop="1"><div class="grab"></div><div style="max-width:220px;margin:0 auto">${cardH(c)}</div><p class="mu" style="text-align:center;margin:12px 0">${esc(c.txt || c.line || '')}</p><div style="display:flex;gap:8px">${c.top ? `<button class="btn sec" style="flex:1" data-a="perf" data-v="${esc(c.date + '|' + c.pid)}">Performance</button>` : `<button class="btn sec" style="flex:1" data-a="play" data-v="${esc(c.id)}">View play</button>`}<button class="btn" style="flex:1" data-a="sell" data-v="${esc(c.id)}">Sell · 🪙 ${sellVal(c.s)}</button></div></div></div>`; }
   if (s.t === 'player') { const p = PL[s.pid]; if (!p) return ''; const t = T(p.tid); const st = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
     return `<div class="ov" data-a="close"><div class="sheet" data-stop="1"><div class="grab"></div><div style="display:flex;gap:14px;align-items:center">${face(p, 'width:64px;height:64px;font-size:20px')}<div style="flex:1;min-width:0"><b style="font-size:22px">${esc(p.name)}</b><div class="mu sm">${esc(t.full || t.name)} · ${esc(p.pos)} · ${esc(p.ht || '')} · age ${p.age}</div></div>${vee(p.rt / 10)}</div>
@@ -1066,12 +1131,12 @@ const A = {
   rx: d => { UI.rxOpen = UI.rxOpen === d.v ? null : d.v; render(); },
   react: d => { const was = U.react[d.v]; if (was === d.e) delete U.react[d.v]; else { U.react[d.v] = d.e; if (!was) { U.karma += 1; bumpFan(d.v); mBump('react'); } } UI.rxOpen = null; saveU(); render(); },
   vote: d => { const k = d.v, x = +d.d; U.votes[k] = U.votes[k] === x ? 0 : x; saveU(); render(); },
-  openr: d => { UI.open[d.v] = 1; render(); }, sortc: () => { const v = topV(), live = v && ageOf(v.v === 'game' ? 'game|' + v.id : v.id) < 1500; UI.sort = (UI.sort || (live ? 'new' : 'top')) === 'top' ? 'new' : 'top'; render(); },
+  openr: d => { UI.open[d.v] = (UI.open[d.v] || 0) + 1; render(); }, cmore: d => { UI.cmax[d.v] = (UI.cmax[d.v] || 40) + 40; render(); }, sortc: () => { const v = topV(), live = v && ageOf(v.v === 'game' ? 'game|' + v.id : v.id) < 1500; UI.sort = (UI.sort || (live ? 'new' : 'top')) === 'top' ? 'new' : 'top'; render(); },
   post: () => { const i = $('cin'); const t = (i && i.value || '').trim(); if (!t) return; const v = topV(); const id = v.v === 'game' ? 'game|' + v.id : v.id; (U.my[id] = U.my[id] || []).unshift({ txt: t.slice(0, 280), at: Date.now() }); U.karma += 2; bumpFan(id); mBump('comment'); i.value = ''; saveU(); render(); },
   date: d => { UI.date = d.v; UI.more = {}; render(); }, gseg: d => { UI.gseg = d.v; UI.sort = null; render(); }, pf: d => { UI.pf = d.v; render(); }, more: d => { UI.more[d.v] = !UI.more[d.v]; render(); },
   rseg: d => { UI.rseg = d.v; render(); }, rpos: d => { UI.rpos = d.v; render(); }, cseg: d => { UI.cseg = d.v; render(); }, pseg: d => { UI.pseg = d.v; render(); },
   ladder: () => { UI.rseg = 'mvp'; A.tab({ v: 'ranks' }); }, pmis: () => { UI.pseg = 'missions'; A.tab({ v: 'play' }); }, mclaim: d => mClaim(d.v),
-  pack: () => { const n = Object.keys(U.pcards).length; openPack(); if (Object.keys(U.pcards).length !== n || UI.sheet) mBump('pack'); }, cardv: d => { if (U.pcards[d.v]) { UI.sheet = { t: 'card', id: d.v }; render(); } }, sell: d => { sellCard(d.v); coinFx(); }, buyteam: () => buyTeam(),
+  pack: d => { openPack(d.v || 'play'); if (UI.sheet && UI.sheet.t === 'reveal') mBump('pack'); }, packgo: d => { const k = UI.sheet.k; UI.sheet = null; openPack(k, +d.v); if (UI.sheet && UI.sheet.t === 'reveal') mBump('pack'); }, packagain: () => { const lp = UI.lastPack || { k: 'play' }; UI.sheet = null; openPack(lp.k, lp.arg); if (UI.sheet && UI.sheet.t === 'reveal') mBump('pack'); }, cf: d => { UI.cf = d.v; render(); }, cset: d => claimSet(+d.v), cardv: d => { if (U.pcards[d.v]) { UI.sheet = { t: 'card', id: d.v }; render(); } }, sell: d => { sellCard(d.v); coinFx(); }, buyteam: () => buyTeam(),
   fan: d => { const i = U.fanOf.indexOf(d.v); if (i >= 0) U.fanOf.splice(i, 1); else { U.fanOf.push(d.v); mBump('fan'); toast('You’re a fan now'); } saveU(); render(); },
   myteam: d => { U.team = +d.v; saveU(); toast(`${T(+d.v).name} is your team`); render(); },
   accent: d => { U.accent = d.v; saveU(); render(); }, notif: () => { if (U.notif) { U.notif = false; saveU(); render(); } else askNotif(); },
@@ -1088,10 +1153,10 @@ const A = {
 function bumpFan(id){ const parts = String(id).split('|'); const f = U.pcards[id] || U.pool.find(p => p.id === id); const keys = []; if (f && f.pid != null) keys.push('p:' + f.pid); if (f && f.tid != null) keys.push('t:' + f.tid); if (parts.length === 2) keys.push('p:' + parts[1]); parts.slice(1, 3).forEach(x => { if (/^\d+$/.test(x) && TM[x]) keys.push('t:' + x); }); keys.forEach(k => U.fanPts[k] = (U.fanPts[k] || 0) + 1); }
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.classList.contains('ov') && e.target.closest('[data-stop]')) return; const f = A[el.dataset.a]; if (f) { e.preventDefault(); f(el.dataset, el); } });
 document.addEventListener('change', e => { if (e.target.dataset.ch === 'name') { U.name = e.target.value.trim().slice(0, 24); saveU(); } });
-document.addEventListener('input', e => { if (e.target.id === 'pair') UI.pairIn = e.target.value; });
+document.addEventListener('input', e => { if (e.target.id === 'pair') UI.pairIn = e.target.value; if (e.target.id === 'ppq') { UI.ppq = e.target.value; paint($('ov'), sheetHtml()); const i = $('ppq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pair') A.pair(); if (e.key === 'Enter' && e.target.id === 'cin') A.post(); });
 // live threads fill in: redraw every few seconds while something is still coming in
-setInterval(() => { if (document.hidden || UI.sheet || !D) return; const v = topV(); const busy = anyLive() || (v && (v.v === 'play' || v.v === 'perf') && ageOf(v.id) < 700); if (busy && !(document.activeElement && document.activeElement.id === 'cin' && document.activeElement.value)) render(); }, 2000);
+setInterval(() => { if (document.hidden || UI.sheet || !D) return; const v = topV(); const busy = anyLive() || (v && (v.v === 'play' || v.v === 'perf') && ageOf(v.id) < 3600); if (busy && !(document.activeElement && document.activeElement.id === 'cin' && document.activeElement.value)) render(); }, 2000);
 
 // ---------------- start ----------------
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
