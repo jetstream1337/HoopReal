@@ -368,86 +368,171 @@ function person(seed, teams){
   const extra = nf ? (r() < .5 ? Math.floor(r() * 30) + 2 : 0) : 0;
   return { h, ver, flair, av, fans: fans.sort((a, b) => a.rk - b.rk), extra, team };
 }
-// ---- what people say. Lowercase, typos, slang, some cussing, bets and fantasy sweats, food, the usual ----
-const SAY = {
-  // made shots, by type: what people say fits the shot
-  three: ['COOK {L} COOK', 'SPLASH', 'wet', 'IN YO FACE', 'who guarding {L}?? nobody??', 'and they left him open AGAIN', '{O} defense is a joke fr', 'give him the ball every possession idc', 'hes him', 'cash from {FT}', '{L} said get off my court', 'my {L} over is looking real nice rn'],
-  threeN: ['thats {N} threes I need one more bro', '{N} threes tonight he not missing', '{L} got {N} triples somebody guard him'],
-  bomb: ['{L} from the logo bro 😭', 'bro shot that from the parking lot', '{FT} feet??? nah', 'he crossed half court and said fuck it', 'thats a heat check and he made it lmao', 'logo lillard who', 'range is stupid'],
-  jumper: ['{FT} footer cash', '{L} pull up game is disgusting', 'midrange merchant', 'kobe system activated', 'that elbow jumper is automatic', 'mid range is NOT dead', 'smooth as hell', 'tough shot with a hand in his face', '{L} living in the midrange tonight', 'nothing but net', 'textbook'],
-  layup: ['easy 2', 'the defense just let him walk in', 'layup line out there', 'too easy', '{L} getting to the rim whenever he wants', 'where the help defense at', 'open lane lmao'],
-  dime: ['what a dime from {A}', '{A} with the dish 🎯', '{A} seeing the whole floor', 'pass of the night from {A}'],
-  dunk: ['BANGGGG', 'somebody check on the defender', 'he tried to rip the rim off', 'that man is not from earth', 'thats going on a t shirt', 'nah call the cops', '{L} chose violence', 'OH MY GODDD', 'disrespectful as hell', 'rim still shaking', 'BRO JUMPED OUT THE GYM'],
-  lob: ['THROW IT UP', 'alley oop city', 'lob city is back', '{A} threw it to the moon and {L} went and got it'],
-  ft: ['free money', 'knock em down', 'automatic at the line'],
-  ftClutch: ['ice water at the line 🥶', 'calm as hell at the line', 'no pressure for {L}'],
-  // misses and mistakes
-  ftMiss: ['bricklayer', 'its literally free bro', 'shoot them underhanded at this point', 'my over just died at the line', 'hack a {L} time', 'make ur free throws its FREE'],
-  miss3: ['brick', 'why is he shooting that', 'stop shooting threes bro', 'that was ugly', 'pass the ball man', 'contested 3 early in the clock is crazy'],
-  missJ: ['brick from {FT}', 'midrange aint falling tonight', 'that one was ugly', 'short'],
-  missLay: ['HOW DO U MISS THAT', 'blew the layup 💀', 'bro missed a layup with nobody there', 'my grandma makes that', 'unreal miss'],
-  block: ['GET THAT SHIT OUTTA HERE', 'sent it to the 5th row', 'NOT IN HIS HOUSE', 'he said no', 'rejected like my dms', 'thats a volleyball spike', '{L} with the swat 🧹', 'dont bring that weak ass shot in here', 'GOODNIGHT'],
-  steal: ['pick pocket 🥷', 'he got robbed lmao', 'cookie jar', '{L} quick hands fr', 'stole it and his lunch money', 'bro just took it', 'disrespectful defense'],
-  to: ['what was that pass 💀', 'he threw it to the cameraman', 'sloppy', 'bench him', 'he dribbling like its his first time', 'careless', 'come on man'],
-  food: ['FOOD FIGHT', 'nobody wants the ball lmao', 'hot potato', 'both teams allergic to the ball', 'this is middle school ball', 'turnover city on both ends', 'they giving it away like its a charity event', 'whoever wants it more gets it apparently'],
-  reb: ['board man gets paid', 'crash the glass', 'extra possession'],
-  foul: ['soft ass foul', 'ref show', 'he didnt even touch him', 'thats a flop and yall know it', 'refs got money on this game'],
-  // the moment
-  lead: ['LEAD CHANGE', 'and just like that {T} up', 'we back up 😤', 'swing game'],
-  tie: ['TIE GAME', 'all square', 'this game is cinema'],
-  run: ['{T} on a {RUN} run SOMEONE CALL TIMEOUT', 'call a timeout coach', 'this run is crazy', '{O} in shambles'],
-  hot: ['{L} is ON FIRE 🔥', 'hes heating up', 'he cant miss right now', 'give him the damn ball'],
-  clutch: ['SOMEONE STOP US', 'ice in his veins 🥶', 'COLD BLOODED', 'thats why u pay him', 'clutch gene activated', 'my heart cant take this', 'i was screaming in the library', 'who the goat who the goat', 'OH MY GOD'],
-  dagger: ['DAGGER', 'game over pack it up', 'call game', 'they fumbled the bag so hard', 'thats ballgame'],
-  winner: ['GAME WINNER LETS GOOO', 'I KNEW IT I KNEW IT', 'cant believe that went in', 'just woke up my whole house', 'THE GOAT', 'unreal. unreal.', 'tell the {O} to go home'],
-  // performances
-  perfGood: ['{L} is that guy', 'BANGGGG MVP', 'hes insane top 3 {P} itl', 'he been carrying my fantasy team fr', 'Tell {T2} I need {X} more assists bro I thought ts was sweat free', 'In another life he droppes 40 in game 7', 'Yo this mf the goat 😹', 'someone tell the {O} he exists', 'pay that man his money', 'easiest {N} pts ive ever seen', 'cooked them all night', 'drafted him late in fantasy and he doing THIS', 'free {L} from the {T} lmao he deserves better', 'hes not real man', '{N} {R} {AS} is a crazy stat line'],
-  perfBad: ['{L} owes me money', 'washed', 'he was on the court?', 'benched in my fantasy league after this', 'bro played like he had somewhere to be', 'trade him for a bag of chips', 'my grandma got more buckets', 'the {T} paying him for this??', 'he should give his check back tonight', 'cut him', 'g league is calling', 'nobody tell him the season started', 'he guarding air out there', 'my parlay died because of this bum', 'cardio merchant', '{L} is a fraud ive been saying it', 'free agency cant come fast enough', 'he shot it like he was mad at the rim', 'president of the bricklayers union', 'i would rather play my cousin', 'sit his ass down', 'that man is allergic to buckets', 'worst {P} in the league and its not close', 'invisible all night', 'he got cooked on both ends', 'the {O} said thank you', 'ghost', 'certified bum performance', 'he aint even a rotation player', 'refund'],
-  perfBadFG: ['{FGM} for {FGA} 💀 bro', '{FGM}-{FGA} and still shooting lmao', 'shot {FGM} for {FGA} and kept jacking'],
-  perfBadTO: ['{TO} turnovers is crazy work', '{TO} turnovers he playing for the other team', 'turnover machine tonight'],
-  game: ['ref show', 'this game is cinema', 'whoever on the aux at {T} arena needs a raise', 'At {FOOD} rn should I get the {L} or the {L2}', 'Buy one get one free {FOOD2}', 'my parlay hanging by a thread', 'im up 2 units dont talk to me', '{T} fans real quiet now', 'who let the {O} in the building', 'Yeah they would’ve won', 'the {O} are frauds and ive been saying it'],
-  blowout: ['its over turn it off', 'up {D} and still running plays lol', 'garbage time all stars', '{O} fans leaving early', 'blowout city'],
-  close: ['this game is too close for my heart', 'both teams refuse to lose', 'whoever wins this deserves it'],
-  pre: ['{T} by 15 easy', 'lock of the day: {O} ML', 'whos watching tonight', '{L} dropping 40 tonight watch', 'i got the over', 'tip off cant come fast enough', '{O} been frauds all year', 'parlay loaded 🙏 dont fail me {L}', 'need {L} over on points lord', 'this gonna be a blowout', 'upset alert', 'if {T} lose this im done', 'who yall got', '{L2} gonna get cooked tonight', 'calling it now {T} by double digits', 'trap game for {T}', 'im at work somebody give me updates'],
-  reply: ['fr', 'ong', 'ratio', 'no shot', 'u bugging', 'facts', 'lmaooo', 'who asked', 'cap', 'stop it 😭', 'true', 'this', 'L take', 'nah thats crazy', 'real', 'bro what', 'W', '💀💀', 'say it louder', 'delete this']
+// ---- what people say ----
+// Comments are put together from parts (a reaction, the take, sometimes a tail) instead of picked whole from a short
+// list, so a thread never repeats itself: every comment is checked against everything already said this session.
+// Each commenter is a fan of one side (or neither) and reads the room: whose play it was, the score, the clock, the
+// run, how many the guy has tonight, a blowout or a nail-biter. Each person also has their own way of typing.
+const ZW = {
+  wow: ['holy shit', 'oh my god', 'what the fuck', 'are you kidding me', 'jesus christ', 'nah', 'bro', 'oh hell nah', 'good lord', 'sheesh', 'ayo', 'damn', 'goddamn', 'unreal', 'stop it', 'no fucking way', 'man listen', 'yo', 'wait what', 'ok ok ok', 'oh come on', 'hold on', 'bruh', 'dude', 'my god', 'christ almighty', 'excuse me??', 'uhhh', 'OH', 'lord'],
+  good: ['nasty', 'filthy', 'disgusting', 'sick', 'cold', 'ridiculous', 'absurd', 'stupid', 'insane', 'different', 'elite', 'tough', 'clean', 'smooth', 'vicious', 'lethal', 'surgical', 'evil', 'rude', 'mean', 'gross', 'criminal', 'violent', 'silly', 'cinematic', 'beautiful', 'unfair', 'outrageous', 'disrespectful', 'personal'],
+  bad: ['trash', 'garbage', 'ass', 'dogshit', 'awful', 'ugly', 'embarrassing', 'pathetic', 'brutal', 'horrendous', 'mid', 'sorry', 'weak', 'soft', 'lazy', 'clueless', 'atrocious', 'unwatchable', 'a crime', 'a joke', 'lost', 'sloppy', 'braindead', 'disgraceful', 'cooked'],
+  def: ['that defense', 'the closeout', 'that rotation', 'whoever was guarding him', 'the help', 'that contest', 'the switch', 'that coverage', 'the big man', 'the weak side', 'their whole scheme', 'that drop coverage', 'the guy on him'],
+  laugh: ['lmao', 'lmfao', '😭', '💀', '😂', 'lol', 'im crying', 'im weak', 'hahaha', '🤣', 'LMAOOO', 'im dead', '😹', 'bro 😭'],
+  hype: ['LETS GO', 'LETS FUCKING GO', 'LFG', 'YESSIR', 'LETS GOOOO', 'HELL YEAH', 'WOOOO', 'THATS MY GUY', 'BIG SHOT', 'GET UP', 'YESSSS', 'COOK', 'TOO EASY', 'MOVE', 'SIT DOWN', 'BANG'],
+  refs: ['the refs', 'these refs', 'the zebras', 'the officiating', 'whoever is reffing', 'the guy with the whistle', 'the league office'],
+  bet: ['my parlay', 'my over', 'my under', 'my 3 leg', 'my spread', 'my bet', 'my same game parlay', 'my 5 dollar bet', 'my rent money', 'my last 20 bucks'],
+  fan: ['my fantasy team', 'my dynasty team', 'my fantasy matchup', 'my roster', 'my lineup'],
+  place: ['at work', 'in class', 'in the library', 'at my cousins wedding', 'in the uber', 'at the gym', 'on the toilet', 'in church', 'at the barbershop', 'at my girls family dinner', 'in a zoom meeting', 'at the bar', 'on the bus', 'in the drive thru', 'at my kids recital', 'in bed', 'at the dentist'],
+  did: ['screamed', 'yelled', 'jumped up', 'woke up the whole house', 'threw my phone', 'spilled my drink', 'stood up', 'punched the couch', 'scared my dog', 'knocked over the chips', 'started yelling', 'lost my mind', 'jumped off the couch', 'yelled at the tv'],
+  quit: ['im turning this off', 'im going to bed', 'im done', 'i cant watch this', 'changing the channel', 'deleting the app', 'im logging off', 'i need a drink', 'going outside', 'muting the tv'],
+  person: ['my grandma', 'my little brother', 'my 6 year old', 'my dog', 'a 50 year old at the Y', 'my mailman', 'the guy at the gas station', 'my uncle', 'a rec league dad', 'my high school coach'],
+  time: ['all night', 'tonight', 'right now', 'this whole game', 'since the tip', 'every possession']
 };
-const FOOD = ['subway', 'wingstop', 'chipotle', 'popeyes', 'raising canes', 'taco bell', 'mcdonalds', 'chick fil a'], FOOD2 = ['meatball subs', 'wings', 'burritos', '10 piece', 'chalupas', 'nuggets'];
-const typo = (r, s) => { if (r() < .5) s = s.toLowerCase(); if (r() < .12) s = s.replace(/([aeiou])/, '$1$1$1'); if (r() < .1) s = s.replace(/\s(the|you|your)\s/, m => ({ ' the ': ' tha ', ' you ': ' u ', ' your ': ' ur ' })[m] || m); if (r() < .08) s += ' ' + pick(r, ['😭', '💀', '😂', '🔥', '🙏', '😹', '🤣']); return s; };
-function fill(s, v, r){ return s.replace(/\{(\w+)\}/g, (m, k) => k === 'FOOD' ? pick(r, FOOD) : k === 'FOOD2' ? pick(r, FOOD2) : v[k] != null ? v[k] : m); }
-// a thread for a play, a performance or a game
-// a thread is an open-ended stream: comment k of a play arrives about (k / R)^1.35 seconds after it, R set by how big
-// the play is, so a big play fills with hundreds of people in a few minutes and keeps going
-function threadCtx(id, kind, v, heat){
-  const lines = []; const add = (k, w) => { for (let i = 0; i < w; i++) lines.push(k); };
-  if (v.cats) v.cats.forEach(([k, w]) => add(k, w));
-  else if (kind === 'perf') { if (v.good) add('perfGood', 7); else { add('perfBad', 7); if (v.FGA >= 6 && v.FGM / v.FGA < .4) add('perfBadFG', 3); if (v.TO >= 3) add('perfBadTO', 3); } }
-  else if (v.pre) add('pre', 8);
-  else { add('game', 5); if (v.blowout) add('blowout', 3); else if (v.close) add('close', 2); }
-  return { id, kind, v, heat, lines, used: new Map() };
+const zpick = (r, a) => a[Math.floor(r() * a.length)];
+// templates: {slots} from ZW, {L} etc. from the play. Grouped by what happened and whose fan is talking:
+// f = a fan of the team that made the play, o = the other team's fans, n = everyone else
+const ZT = {
+  three: { f: ['{hype}', '{L} from deep {laugh}', 'cash it {L}', '{L} is {good} from three {time}', 'thats {N3} threes for {L} keep shooting', 'let {L} shoot every time idc', 'splash. next question', 'GIVE {L} THE BALL', '{L} been waiting all game for that one', 'he aint scared of nobody', 'wetter than my basement', 'and they keep leaving him open {laugh}'],
+    o: ['who the fuck is guarding {L}', '{def} was {bad}', 'how do you leave {L} open AGAIN', 'he was wide open bro what are we doing', 'every single time with {L}', 'we just let him shoot huh', 'closeout was {bad} as hell', 'that was lucky and yall know it', 'contest the damn shot', 'im tired of {L}', 'somebody put a hand up for once'],
+    n: ['{L} from {FT} feet is {good}', '{wow} {L}', 'nobody within 6 feet of him', 'that release is {good}', 'the arc on that was {good}', 'textbook catch and shoot', '{bet} just hit {laugh}', 'shot of the night maybe', 'he lives out there', 'thats {N3} from deep tonight'] },
+  bomb: { f: ['FROM THE LOGO {hype}', '{L} from {FT} {laugh}', 'range is {good} wtf', 'he really pulled from {FT} feet'], o: ['you cant guard that shit anyway', '{FT} feet?? fuck it i guess', 'how are you mad at that defense', 'thats just disrespectful'], n: ['{FT} footer {wow}', 'parking lot range', 'he crossed half court and said fuck it', 'heat check and it went in {laugh}'] },
+  jumper: { f: ['midrange merchant {L}', '{L} pull up is {good}', 'automatic from there', 'that elbow jumper is money', '{L} getting to his spot whenever he wants'], o: ['{def} was {bad}', 'he hit that over two guys whatever', 'cant do nothing about that', 'we gotta stop giving him that pull up'], n: ['{FT} footer, nothing but net', 'midrange is not dead', 'tough shot honestly', 'kobe shit', 'smooth as hell'] },
+  layup: { f: ['too easy', 'walked right in {laugh}', 'layup line for {L}', '{L} getting to the rim {time}'], o: ['where the fuck is the help', 'nobody in the paint huh', 'we just let him walk in', '{def} is {bad}', 'thats embarrassing for us'], n: ['open lane {laugh}', 'nobody home in the paint', 'easy 2', 'finished through contact'] },
+  dunk: { f: ['{hype}', '{L} CHOSE VIOLENCE', 'PUT HIS ASS ON A POSTER', 'RIM STILL SHAKING', '{L} said move', 'he tried to rip the fucking rim off', 'somebody check on the defender {laugh}'], o: ['why would you even jump', 'get out the way next time', 'we just let him do that', 'thats getting replayed for weeks {laugh}', 'well thats on sportscenter now'], n: ['{wow}', 'nah call the cops', 'thats a t shirt', 'he jumped out the gym', 'grown man shit', 'disrespectful as hell', 'not from this planet'] },
+  lob: { f: ['THROW IT UP {hype}', '{A} to {L} {good}', 'lob city', '{A} threw it to the moon'], o: ['nobody boxed out the lob guy?', 'we watched that happen in slow motion'], n: ['alley oop {wow}', 'chemistry between {A} and {L} is {good}'] },
+  dime: { f: ['{A} the playmaker', '{A} seeing everything {time}', 'what a dime from {A}'], o: ['{A} picking us apart'], n: ['{A} with the dish', 'pass of the night maybe', 'that pass was {good}'] },
+  ftrip: { f: ['knock em down {L}', '{L} at the line {time}, automatic', 'free points baby'], o: ['ref gift', 'he flopped to get those', 'that foul was soft as hell'], n: ['{FTM} of {FTA} at the line', 'trip to the line'] },
+  ftrip_clutch: { f: ['ice in his veins at the line', 'calm as hell {L}', '{L} not shaking at all'], o: ['miss one please god', 'cmon brick one', 'of course he made em'], n: ['{FTM} of {FTA} with {CLK} left', 'pressure free throws and he looked bored'] },
+  ftrip_miss: { f: ['its FREE {L}', 'make your free throws man', 'why cant we shoot free throws'], o: ['bricklayer {laugh}', 'hack him again', 'keep sending him to the line'], n: ['{FTM} of {FTA}, yikes', 'free throws costing them', '{bet} died at the line {laugh}'] },
+  block: { f: ['GET THAT SHIT OUT OF HERE', 'NOT IN OUR HOUSE', '{L} said absolutely not', 'sent it to the 5th row', 'GOODNIGHT', 'rejected {laugh}'], o: ['why would you take that shot', 'we keep driving into {L} like idiots', 'stop going at him', 'that was a foul and yall know it'], n: ['volleyball spike {laugh}', '{L} with the swat', '{wow} that block', 'timing on that block was {good}'] },
+  steal: { f: ['pick pocket', '{L} with the quick hands', 'cookie jar {laugh}', 'took his lunch money'], o: ['protect the fucking ball', 'thats {bad} ball handling', 'we keep throwing it to them', 'lazy pass'], n: ['{L} jumped the lane', 'anticipation on that was {good}', 'he got robbed {laugh}'] },
+  to: { f: ['what the hell was that pass', 'we cant keep doing this', 'bench him', 'careless as hell'], o: ['thank you {laugh}', 'they giving it away', 'keep it up'], n: ['he threw it to the cameraman', 'sloppy', 'turnover machine'] },
+  food: { f: ['nobody on this team can hold the ball'], o: ['both teams allergic to the ball'], n: ['FOOD FIGHT', 'hot potato {laugh}', 'this is middle school ball', 'whoever wants it more gets it apparently'] },
+  miss3: { f: ['stop shooting threes bro', 'why is he shooting that', 'pass the fucking ball'], o: ['keep shooting {laugh}', 'brick', 'let him shoot'], n: ['early in the clock too', 'ugly miss', 'that was {bad}'] },
+  missJ: { f: ['cmon man', 'that was {bad}', 'cold tonight'], o: ['brick {laugh}', 'more of that please'], n: ['short', 'rimmed out'] },
+  missLay: { f: ['HOW DO YOU MISS THAT', 'thats unacceptable', '{person} makes that'], o: ['{laugh} he missed a layup', 'lucky us'], n: ['blew the layup {laugh}', 'unreal miss'] },
+  foul: { f: ['that was clean', '{refs} are blind', 'soft ass call'], o: ['about time they called it'], n: ['{refs} got money on this game', 'ref show tonight'] },
+  reb: { f: ['crash the glass', 'extra possession, huge'], o: ['box out for gods sake'], n: ['board man gets paid'] },
+  lead: { f: ['WE AHEAD {hype}', 'and just like that we up', 'lead is OURS'], o: ['and we lost the lead. great', 'here we go again', 'blew it again'], n: ['lead change', 'this game is cinema', 'swing game'] },
+  tie: { f: ['all tied, lets go', 'we back'], o: ['and its tied. awesome', 'we had this'], n: ['TIE GAME', 'all square'] },
+  run: { f: ['{RUN} RUN {hype}', 'keep the foot on the gas', 'we rolling right now'], o: ['CALL A FUCKING TIMEOUT', '{RUN} run and coach sitting there', 'we are getting cooked', 'timeout please im begging'], n: ['{T} on a {RUN} run', 'momentum swing', 'this run is crazy'] },
+  hot: { f: ['{L} is ON FIRE', 'he cant miss', 'keep feeding him'], o: ['somebody double {L}', 'why is nobody doubling him'], n: ['{L} heating up', 'thats {PTS} for {L} tonight'] },
+  clutch: { f: ['{hype} {hype}', 'COLD BLOODED', 'thats why we pay him', 'i {did} {place}', 'ice in his veins'], o: ['of course. of course.', 'my heart cant take this', 'i hate this team so much'], n: ['{wow} with {CLK} left', 'clutch gene', 'this game is a movie'] },
+  dagger: { f: ['DAGGER', 'ballgame. go home', 'pack it up {laugh}', 'thats game'], o: ['its over', '{quit}', 'yeah thats it'], n: ['dagger with {CLK} left', 'thats ballgame'] },
+  winner: { f: ['GAME WINNER {hype}', 'I {did} {place}', 'I KNEW IT I KNEW IT', '{L} {L} {L}', 'he wanted that shot', 'clutch motherfucker'], o: ['i want to throw up', 'unbelievable. unbelievable.', '{quit}', 'how do we lose that'], n: ['{wow} at the buzzer', 'cant believe that went in', 'shot of the year', '{bet} hit on THAT {laugh}'] },
+  // performances
+  perfGood: { f: ['{L} is THAT guy', '{N} {R} {AS}, pay the man', 'MVP {L}', '{L} carried us', 'franchise player'], o: ['we had no answer for {L}', '{L} cooked us all night', 'nobody could guard him'], n: ['{N} points is {good}', '{L} in {fan}, thank god', '{N} {R} {AS} is a crazy line', 'drafted him late and he doing THIS'] },
+  perfBad: { f: ['{L} owes me money', '{FGM} for {FGA}, bench him', 'what was that {L}', 'trade him for a bag of chips'], o: ['keep playing {L} {laugh}', '{L} is a fraud'], n: ['{FGM}-{FGA} {laugh}', '{L} hurt {fan} tonight', 'he was on the court?', 'cardio merchant'] },
+  // game threads
+  pre: { f: ['we winning by 15', 'feel good about this one', 'LETS GO lock in'], o: ['trap game', 'they always play us tough'], n: ['who yall got', '{L} dropping 40 tonight', 'i got the over', 'upset alert'] },
+  live: { f: ['we got this', 'stay locked in', 'keep pushing'], o: ['we need stops', 'this is ugly'], n: ['good game so far', '{refs} quiet tonight surprisingly'] },
+  blowout: { f: ['up {D} {laugh}', 'garbage time all stars', 'sit the starters'], o: ['{quit}', 'embarrassing', 'down {D} bro'], n: ['its over turn it off', 'blowout city'] },
+  close: { f: ['my heart cant take this', 'win this please'], o: ['dont blow this'], n: ['this game is too close', 'whoever wins deserves it'] },
+  final: { f: ['W {hype}', 'great win', 'we eatin tonight'], o: ['L', 'fire the coach', 'whatever, next game'], n: ['good game', 'fun one'] }
+};
+// the room: extra lines that only make sense in this moment
+function roomLines(v){
+  const o = [];
+  if (v.late && Math.abs(v.MARG) <= 4) o.push(['n', '{CLK} left and its a {AM} point game']);
+  if (v.MARG >= 15) { o.push(['f', 'up {AM} and still going {laugh}']); o.push(['o', 'down {AM}, {quit}']); }
+  if (v.MARG <= -15) { o.push(['f', 'still down {AM} but ok']); o.push(['o', 'up {AM} relax']); }
+  if (v.PTS >= 25) { o.push(['n', 'thats {PTS} for {L} {time}']); o.push(['f', '{L} with {PTS} already']); o.push(['o', '{PTS}?? guard him']); }
+  if (v.runA >= 10) o.push(['n', '{RUN} run since the last timeout']);
+  if (v.ot) o.push(['n', 'OVERTIME baby']);
+  return o;
 }
-const VARY_END = ['', '', '', '', ' fr', ' 😭', ' lol', ' bro', ' ong', ' 💀', ' lmao', '!!', ' frfr', ' no way', ' 😂', ' ...'];
-const VARY_START = ['', '', '', '', '', 'nah ', 'yo ', 'bro ', 'ngl ', 'lmaooo ', 'man ', 'BRO ', 'wait '];
+// how a person types: picked once per person from their handle
+function typing(seed){ const r = rng('ty' + seed); return { low: r() < .7, noPunct: r() < .55, caps: r() < .25, emoji: r() < .35, abbr: r() < .5, lol: r() < .3 }; }
+const ABBR = [[/\byou\b/g, 'u'], [/\byour\b/g, 'ur'], [/\bright now\b/g, 'rn'], [/\bbecause\b/g, 'cuz'], [/\bthough\b/g, 'tho'], [/\bto be honest\b/g, 'tbh'], [/\bi dont know\b/g, 'idk'], [/\bpeople\b/g, 'ppl'], [/\bwith\b/g, 'w']];
+function styleIt(r, txt, ty, mood){
+  let s = txt;
+  if (ty.abbr && r() < .6) ABBR.forEach(([a, b]) => { if (r() < .5) s = s.replace(a, b); });
+  if (ty.noPunct) s = s.replace(/[.,!]+$/g, '').replace(/'/g, '');
+  if (mood === 'hype' && ty.caps && r() < .7) s = s.toUpperCase();
+  else if (ty.low) s = s.toLowerCase();
+  if (ty.emoji && r() < .45) s += ' ' + zpick(r, mood === 'hype' ? ['🔥', '😤', '🥶', '🐐', '‼️'] : mood === 'sad' ? ['😐', '🤦‍♂️', '😒', '🙄', '😩'] : ['😭', '💀', '😂', '🤣', '😹']);
+  return s.replace(/\s+/g, ' ').trim();
+}
+const USED = new Set(); const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+function fillZ(s, v, r){
+  return s.replace(/\{(\w+)\}/g, (m, k) => ZW[k] ? zpick(r, ZW[k]) : k === 'AM' ? String(Math.abs(v.MARG || 0)) : v[k] != null ? v[k] : m);
+}
+function threadCtx(id, kind, v, heat){
+  const keys = [];
+  if (v.cats) v.cats.forEach(([k, w]) => { for (let i = 0; i < w; i++) keys.push(k); });
+  else if (kind === 'perf') keys.push(v.good ? 'perfGood' : 'perfBad');
+  else if (v.pre) keys.push('pre');
+  else { keys.push(v.fin ? 'final' : 'live'); if (v.blowout) keys.push('blowout', 'blowout'); else if (v.close) keys.push('close'); }
+  return { id, kind, v, heat, keys, room: roomLines(v) };
+}
+const ASIDE = ['i {did} {place}', 'watching this {place}', '{bet} is alive', '{bet} is dead', '{fan} needed that', 'im {place} trying not to yell', 'my phone at 3 percent watching this', 'first game i caught all week', 'had to pause my game for this', 'my girl asking why im yelling', 'just got off work and THIS is what i see', 'cant even hear the tv over my roommate', 'watching on a stream with 9 popups', 'the commentators are losing it', 'twitter is gonna be wild tonight', 'group chat going crazy', 'this app is faster than the tv lol'];
+function sayOne(ctx, r, stance){
+  // most lines come from what happened; some from the moment
+  if (ctx.room.length && r() < .18) { const fit = ctx.room.filter(x => x[0] === stance || x[0] === 'n'); if (fit.length) { const t = zpick(r, fit)[1]; return [fillZ(t, ctx.v, r), t]; } }
+  const set = ZT[zpick(r, ctx.keys)] || ZT.live, pool = set[stance] && set[stance].length && r() < .8 ? set[stance] : set.n || set.f;
+  const t0 = zpick(r, pool); let s = fillZ(t0, ctx.v, r), key = t0;
+  // sometimes two thoughts in one comment, or the life going on around the game
+  const y = r();
+  if (y < .12) { const k2 = zpick(r, ctx.keys), set2 = ZT[k2] || set, p2 = set2[stance] && set2[stance].length ? set2[stance] : set2.n || []; if (p2.length) { const t2 = zpick(r, p2); if (t2 !== t0) { s = s + (/[.!?]$/.test(s) ? ' ' : '. ') + fillZ(t2, ctx.v, r); key += '+' + t2; } } }
+  else if (y < .24) { const ta = zpick(r, ASIDE); s = r() < .5 ? s + '. ' + fillZ(ta, ctx.v, r) : fillZ(ta, ctx.v, r) + ' and ' + s; key += '+' + ta; }
+  // a reaction in front, or a second thought after, now and then
+  const x = r();
+  if (x < .16) s = zpick(r, ZW.wow) + ' ' + s;
+  else if (x < .26 && stance !== 'n') s += ' ' + zpick(r, stance === 'f' ? ['we so back', 'love this team', 'best team in the league idc', 'dont talk to me', 'i told yall'] : ['i hate it here', 'this is a nightmare', 'why do i watch this team', 'unreal', 'every damn time']);
+  else if (x < .32) s += ' ' + zpick(r, ZW.laugh);
+  return [s.replace(/\.\.+/g, '.').replace(/\. ([a-z])/g, '. $1'), key];
+}
 function genC(ctx, k, teams){
-  const r = rng('t' + ctx.id + ':' + k); let txt = '', tries = 0;
-  do { const cat = SAY[pick(r, ctx.lines)] || SAY.game; txt = fill(pick(r, cat), ctx.v, r); tries++; } while ((ctx.used.get(txt) || 0) >= 1 + Math.floor(k / 60) && tries < 8);
-  ctx.used.set(txt, (ctx.used.get(txt) || 0) + 1);
-  if ((ctx.used.get(txt) || 0) > 1 || r() < .3) { txt = pick(r, VARY_START) + txt + pick(r, VARY_END); if (r() < .12) txt = txt.toUpperCase(); }
-  txt = typo(r, txt);
-  const p = person(ctx.id + ':' + k, teams), early = 1 / (1 + k / 30);
+  const r = rng('t' + ctx.id + ':' + k), p = person(ctx.id + ':' + k, teams), ty = typing(p.h);
+  // about a third of the people in a thread don't care who wins
+  const side = ctx.v.tid, stance = side == null || p.team == null || r() < .33 ? 'n' : p.team === side ? 'f' : 'o';
+  // nothing said twice, and no line shape used again until the thread has moved on a lot
+  const tu = ctx.tu || (ctx.tu = new Map()), cap = 1 + Math.floor(k / 120);
+  let txt = '', key = '', n = 0;
+  do { [txt, key] = sayOne(ctx, r, n > 14 ? 'n' : stance); n++; } while ((USED.has(norm(txt)) || (tu.get(key) || 0) >= cap) && n < 30);
+  tu.set(key, (tu.get(key) || 0) + 1);
+  if (USED.has(norm(txt))) txt += ' ' + zpick(r, ['for real', 'no lie', 'swear to god', 'i mean it', 'not even joking', 'mark my words']) + ' ' + zpick(r, ZW.laugh);
+  USED.add(norm(txt));
+  const mood = /[A-Z]{4,}/.test(txt) || stance === 'f' && /hype|winner|clutch|dunk|run/.test(ctx.keys.join()) ? 'hype' : stance === 'o' ? 'sad' : 'fun';
+  txt = styleIt(r, txt, ty, mood);
+  const early = 1 / (1 + k / 30);
   const up = Math.max(1, Math.round(Math.pow(r(), 1.8) * (ctx.heat * 260 + 120) * early + r() * 6));
   const reps = r() < .55 ? Math.max(1, Math.round(Math.pow(r(), 1.6) * Math.min(160, up * .25) + 1)) : 0;
   const ago = /d$/.test(ctx.v.ago || '') ? ctx.v.ago : (r() < .7 ? (1 + Math.floor(r() * 50)) + 'm' : (1 + Math.floor(r() * 5)) + 'h');
-  return { id: ctx.id + ':' + k, k, p, txt, up, reps, ago };
+  return { id: ctx.id + ':' + k, k, p, txt, up, reps, ago, stance, v: ctx.v };
 }
 const rateOf = heat => .9 + Math.max(.4, heat) * .55;
 const arriveAt = (k, heat) => Math.pow(k / rateOf(heat), 1.35);
 const arrivedBy = (age, heat) => Math.floor(rateOf(heat) * Math.pow(Math.max(0, age), 1 / 1.35)) + 1;
-// kept for older callers: a fixed slice of the stream
 function thread(id, kind, v, heat, teams){ const ctx = threadCtx(id, kind, v, heat); return Array.from({ length: 30 }, (_, k) => genC(ctx, k, teams)).map(c => Object.assign(c, { d: arriveAt(c.k, heat) })).sort((a, b) => b.up - a.up); }
-// replies arrive under a comment a few seconds apart; j-th reply at d + 3 + 4·j^1.3
 const repAt = (c, j) => c.d + 2 + 2.2 * Math.pow(j, 1.25);
 const repsBy = (c, age) => c.reps ? Math.min(c.reps, age >= 1e8 ? c.reps : Math.max(0, Math.floor(Math.pow(Math.max(0, age - c.d - 2) / 2.2, 1 / 1.25)) + (age - c.d >= 2 ? 1 : 0))) : 0;
-const replies = (c, teams, n) => { const out = []; for (let j = 0; j < Math.min(n == null ? c.reps : n, c.reps); j++) { const r = rng('r' + c.id + ':' + j); out.push({ id: c.id + 'r' + j, p: person(c.id + 'r' + j, teams), txt: typo(r, (r() < .25 ? pick(r, VARY_START) : '') + pick(r, SAY.reply) + (r() < .25 ? pick(r, VARY_END) : '')), up: Math.max(1, Math.round(r() * c.up * .25)), reps: 0, d: repAt(c, j) }); } return out; };
+// replies answer the comment: the same side agrees, the other side fires back, neutral people clown
+const RZ = {
+  agree: ['facts', 'real', 'exactly what i said', 'thank you', 'finally someone said it', 'this right here', 'say it louder', 'couldnt have said it better', 'yup', 'every word', 'mhm', 'preach', 'this the one', '100%', 'been saying this', 'you get it'],
+  back: ['shut the fuck up', 'nobody asked', 'cope', 'sit down', 'you were quiet last week', 'cry about it', 'stay mad', 'scoreboard', 'cap', 'delusional', 'L take', 'ratio', 'bandwagon ass', 'go back to 2k', 'enjoy it while it lasts', 'you sound miserable', 'relax lil bro', 'hows that taste', 'you watch with the sound off huh', 'imagine typing this'],
+  clown: ['{laugh}', 'bro is TYPING', 'yall fighting in the comments again', 'this thread is wild', 'whos gonna tell him', 'the confidence {laugh}', 'screenshotting this', 'this aged well already', 'bro woke up and chose violence', 'i love this app'],
+  ask: ['wait what happened', 'score?', 'who hit it', 'replay??', 'i missed it what happened', 'was it a foul or nah']
+};
+const REPC = new Map();
+const replies = (c, teams, n) => {
+  const out = []; const m = Math.min(n == null ? c.reps : n, c.reps);
+  for (let j = 0; j < m; j++) {
+    const id = c.id + 'r' + j; let hit = REPC.get(id);
+    if (!hit) {
+      const r = rng('r' + id), p = person(id, teams), ty = typing(p.h), side = c.p && c.p.team;
+      const kind = side == null || p.team == null ? (r() < .75 ? 'clown' : 'ask') : p.team === side ? 'agree' : 'back';
+      let txt = '', k = 0; do { txt = fillZ(zpick(r, RZ[r() < .15 ? 'clown' : kind]), c.v || {}, r); if (r() < .3) txt = zpick(r, ZW.wow) + ' ' + txt; k++; } while (USED.has(norm(txt)) && k < 16);
+      if (USED.has(norm(txt))) txt += ' ' + zpick(r, ZW.laugh) + ' ' + zpick(r, ['fr', 'deadass', 'no cap', 'swear']);
+      USED.add(norm(txt));
+      hit = { id, p, txt: styleIt(r, txt, ty, kind === 'back' ? 'sad' : 'fun'), up: Math.max(1, Math.round(r() * c.up * .25)), reps: 0, d: repAt(c, j) };
+      REPC.set(id, hit); if (REPC.size > 4000) REPC.delete(REPC.keys().next().value);
+    }
+    out.push(Object.assign({}, hit, { d: repAt(c, j) }));
+  }
+  return out;
+};
 
 // =====================================================================================================
 // Plays: every play gets a score out of 10, a headline, the player's line at that moment and one fact.
@@ -532,7 +617,17 @@ function enrich(list, g, reg, box){
   // the last basket by the team that won, in the final seconds, from behind or tied, is the game-winner
   if (g.fin) { const w = g.rs > g.hs ? g.road : g.home; for (let i = out.length - 1; i >= 0; i--) { const x = out[i]; if (x.made && x.scorer === w && x.p >= reg && x.t <= 24) { const b4 = i ? out[i - 1] : null; const wasBehind = b4 ? (w === g.road ? b4.rs <= b4.hs : b4.hs <= b4.rs) : false; if (wasBehind) { x.winner = true; x.s += 2.4; } break; } if (x.made && x.scorer !== w) break; } }
   out.forEach(x => { x.corner = isCorner(x); x.s = clamp(Math.round((x.s + (hash(x.txt + x.t) % 7) / 20) * 10) / 10, .3, 9.9); x.title = playTitle(x); x.tags = playTags(x); x.facts = playFacts(x); x.fact = x.facts[0] || null; x.id = `${g.date}|${g.road}|${g.home}|${x.p}|${x.t}|${hash(x.txt) % 9999}`; x.g = gid(g); x.date = g.date; x.road = g.road; x.home = g.home; const P0 = bx[x.who] ? PL[bx[x.who].id] || pidByName(x.who, [g.road, g.home]) : pidByName(x.who, [g.road, g.home]); x.pid = P0 ? P0.pid : (bx[x.who] ? bx[x.who].id : null); x.tid = P0 ? P0.tid : bx[x.who] ? bx[x.who].tid : x.tm; });
-  return out;
+  // a trip to the line is one play, like the app: "Free throws (2/3)", every attempt listed
+  for (let i = 0; i < out.length; i++) { const x = out[i]; if (!x.ftt || x.ftHide || x.ftN) continue;
+    const grp = [x]; for (let j = i + 1; j < out.length; j++) { const y = out[j]; if (y.p !== x.p || Math.abs(y.t - x.t) > 1.5) break; if (y.ftt && y.wk === x.wk) grp.push(y); }
+    const last = grp[grp.length - 1], n = grp.length, m = grp.filter(y => y.made).length;
+    grp.forEach(y => { if (y !== last) y.ftHide = true; });
+    last.ftN = n; last.ftM = m; last.ftSeq = grp.map((y, k) => `${k + 1}/${n} ${y.made ? '✓' : '✗'}`).join('  ·  '); last.made = m > 0; last.miss = m === 0;
+    last.title = (last.winner ? 'Game-winning free throws' : last.late && Math.abs(last.rs - last.hs) <= 4 ? 'Clutch free throws' : n === 1 ? 'Free throw' : 'Free throws') + ` (${m}/${n})`; last.tags = playTags(last); }
+  // only real highlights get a rating: made baskets, blocks, steals (and a food fight). Free throws, fouls, rebounds,
+  // misses and the rest are part of the story, not something to rate
+  out.forEach(x => { x.nr = !x.mk && !((x.made && !x.ftt) || x.blk || x.stl || x.food); if (x.nr) x.s = Math.min(x.s, 2.4); });
+  return out.filter(x => !x.ftHide);
 }
 // headlines, the way a broadcast calls them: distance and shot, plus the moment when there is one
 const shotName = x => x.dunk ? 'dunk' : x.lay ? 'layup' : x.ftt ? 'free throw' : x.three ? `${x.ft ? x.ft + "' " : ''}three` : `${x.ft ? x.ft + "' " : ''}jumper`;
@@ -568,7 +663,7 @@ function playFacts(x){ const f = []; if (x.mk) return f;
   if (x.blk && x.gb >= 3) f.push(['🧱', `${x.gb} blocks tonight`]); if (x.stl && x.gs >= 3) f.push(['🧤', `${x.gs} steals tonight`]);
   return f; }
 // the line under the call: who did it and his numbers then (or, out of bounds, who touched it last)
-function subLine(x, nm){ if (x.oob) return 'Last touched by ' + nm; const a = [];
+function subLine(x, nm){ if (x.oob) return 'Last touched by ' + nm; if (x.ftN) return nm + '  ·  ' + x.ftSeq; const a = [];
   if (x.made && !x.blk && !x.stl) { a.push(`${x.gp} pt`); if (x.three && x.g3 >= 2) a.push(`${x.g3} threes`); }
   else if (x.blk && x.gb) a.push(`${x.gb} blk`); else if (x.stl && x.gs) a.push(`${x.gs} stl`);
   return nm + (a.length ? ' · ' + a.join(', ') : ''); }
@@ -611,7 +706,7 @@ const predRecord = () => { let w = 0, l = 0; for (const id in U.preds) { const p
 
 if (U.pv !== 3) { U.pool = []; U.pv = 3; }
 U.pool = U.pool || []; U.pcards = U.pcards || {}; U.tcards = U.tcards || {}; U.team = U.team == null ? null : U.team; U.seenWins = U.seenWins || {};
-function poolAdd(plays){ let ch = false; const ids = new Set(U.pool.map(x => x.id)); plays.filter(x => x.s >= 2.5 && (x.made || x.blk || x.stl)).forEach(x => { if (ids.has(x.id)) return; ids.add(x.id); U.pool.push({ id: x.id, title: x.title, who: x.who, pid: x.pid, tid: x.tid, s: x.s, date: x.date, road: x.road, home: x.home, p: x.p, t: x.t, rs: x.rs, hs: x.hs, txt: x.txt, g: x.g, tags: x.tags.filter(t => typeof t === 'string').slice(0, 4) }); ch = true; }); if (ch) { U.pool = U.pool.sort((a, b) => b.s - a.s).slice(0, 1500); saveU(); } }
+function poolAdd(plays){ let ch = false; const ids = new Set(U.pool.map(x => x.id)); plays.filter(x => !x.nr && x.s >= 2.5 && (x.made || x.blk || x.stl)).forEach(x => { if (ids.has(x.id)) return; ids.add(x.id); U.pool.push({ id: x.id, title: x.title, who: x.who, pid: x.pid, tid: x.tid, s: x.s, date: x.date, road: x.road, home: x.home, p: x.p, t: x.t, rs: x.rs, hs: x.hs, txt: x.txt, g: x.g, tags: x.tags.filter(t => typeof t === 'string').slice(0, 4) }); ch = true; }); if (ch) { U.pool = U.pool.sort((a, b) => b.s - a.s).slice(0, 1500); saveU(); } }
 // packs: what's in them, what they cost, and what you choose before opening (a team, a player)
 const PACKS = [
   { k: 'play', n: 'Play pack', c: 120, e: '🎞️', d: '3 plays from around the league. About 1 in 6 slots is a Top performer card.' },
@@ -898,7 +993,8 @@ function liveThread(id, kind, v, heat, teams, want){
   return { list, K, n: Math.round(K * (3 + Math.max(.5, heat) * 1.6)) + (U.my[id] || []).length, live: !old && age < 900 };
 }
 function playVars(x){ const p = PL[x.pid] || { name: x.who }; const tm = x.runA >= 8 && x.runTm != null ? x.runTm : x.tid;
-  return { cats: playCats(x), L: lastName(p.name) || 'him', F: (p.name || '').split(' ')[0], T: T(tm).name, O: T(tm === x.road ? x.home : x.road).name, N: x.g3 || 2, FT: x.ft || 15, A: x.ast ? lastName(x.ast) : 'him', RUN: `${x.runA}-${x.runB}`, ago: agoTxt(x.date, '') }; }
+  const side = x.tid != null ? x.tid : x.tm, marg = side === x.road ? x.rs - x.hs : x.hs - x.rs;
+  return { tid: side, MARG: marg, CLK: clk(x.t), late: x.late, ot: x.ot, PTS: x.gp || 0, runA: x.runA || 0, FTM: x.ftM || 0, FTA: x.ftN || 0, cats: playCats(x), L: lastName(p.name) || 'him', F: (p.name || '').split(' ')[0], T: T(tm).name, O: T(tm === x.road ? x.home : x.road).name, N: x.g3 || 2, FT: x.ft || 15, A: x.ast ? lastName(x.ast) : 'him', RUN: `${x.runA}-${x.runB}`, ago: agoTxt(x.date, '') }; }
 const playThread = (x, want) => liveThread(x.id, 'play', playVars(x), x.s, [x.road, x.home], want);
 
 // ---- the comment pieces ----
@@ -933,7 +1029,7 @@ function playItem(x){
   const p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid }, th = playThread(x, 20), r = reacts(x.id, x.s), age = ageOf(x.id); const PV = UI._pv || (UI._pv = new Set()), cand = th.list.slice().sort((a, c) => c.up - a.up), top = cand.find(c => !PV.has(c.txt)) || cand[0]; if (top) PV.add(top.txt);
   const when = age < 1e8 ? agoS(age) : agoTxt(x.date, '');
   return `<div class="pi" data-a="play" data-v="${esc(x.id)}" data-k="p${esc(x.id)}"><div class="av">${face(Object.assign({}, p, { tid: x.tid }), 'width:62px;height:62px;font-size:20px')}</div><div class="c">
-    <div class="top">${lg(x.road, 'xs')}<span class="sc">${x.rs}-${x.hs}</span>${lg(x.home, 'xs')}<span>${qLabel(x.p, regOf())} ${clk(x.t)}${when ? ' · ' + when : ''}</span><span class="rt">${vee(x.s)}</span></div>
+    <div class="top">${lg(x.road, 'xs')}<span class="sc">${x.rs}-${x.hs}</span>${lg(x.home, 'xs')}<span>${qLabel(x.p, regOf())} ${clk(x.t)}${when ? ' · ' + when : ''}</span>${x.nr ? '' : `<span class="rt">${vee(x.s)}</span>`}</div>
     <div class="ti${x.winner ? ' win' : ''}">${esc(x.title)}</div><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>
     ${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}${x.fact ? `<div class="fx"><span>${x.fact[0]}</span> ${esc(x.fact[1])}</div>` : ''}${(x.tags || []).length ? `<div class="tg">${x.tags.slice(0, 3).map(t => esc(typeof t === 'string' ? t : t.t)).join(' ')}</div>` : ''}
     <div class="bar"><span>${IC.smile}${fmtK(r.n)}</span><span class="sp"></span><span>${IC.bubble}${fmtK(th.n)}</span><span>${IC.send}</span></div>
@@ -955,10 +1051,10 @@ function vHome(){
   let h = dayStrip(d) + connBar();
   if (dd.gs.length) h += `<div class="hs bleed" style="margin-top:12px" data-k="hsg">${dd.gs.slice().sort((a, b) => (gState(b).live ? 1 : 0) - (gState(a).live ? 1 : 0)).map(miniGame).join('')}</div>`;
   if (!st.claimed || mr) h += `<div class="nudge" data-a="${st.claimed ? 'pmis' : 'streak'}" data-k="nudge"><span>${st.claimed ? '🎯' : '🔥'}</span><div class="m"><b>${st.claimed ? `${mr} mission${mr === 1 ? '' : 's'} ready` : `Day ${st.next} streak`}</b><small>${st.claimed ? 'Claim your coins in Play' : 'Tap to collect'}</small></div><b class="acc">+${st.claimed ? '' : streakReward(st.next)} 🪙</b></div>`;
-  const L = D.live; if (L && L.road && d === curDate()) { const E = livePlaysE().filter(x => x.s >= 2.5 && (x.made || x.blk || x.stl || x.food)).slice(-5).reverse();
+  const L = D.live; if (L && L.road && d === curDate()) { const E = livePlaysE().filter(x => !x.nr && x.s >= 2.5 && (x.made || x.blk || x.stl || x.food)).slice(-5).reverse();
     if (E.length) h += `<div class="sh"><h2><span class="lvdot"></span>Live · ${esc(T(L.road.id).ab)} ${L.road.score}-${L.home.score} ${esc(T(L.home.id).ab)}</h2><button data-a="game" data-v="${esc(gid({ date: curDate(), road: L.road.id, home: L.home.id }))}">Game ›</button></div><div class="feed">${E.map(playItem).join('')}</div>`; }
   if (!dd.plays.length && !dd.perfs.length) h += `<div class="empty">${dd.waiting ? 'Loading the day’s box scores…' : 'No games played this day yet. Sim some games in Hoop Land.'}</div>`;
-  const top = dd.plays.filter(x => x.made || x.blk || x.stl);
+  const top = dd.plays.filter(x => !x.nr && (x.made || x.blk || x.stl));
   if (top.length) h += shH('Top plays', top.length > 5, 'plays') + `<div class="feed">${top.slice(0, UI.more.plays ? 15 : 5).map(playItem).join('')}</div>`;
   const mv = mvpList(); if (mv.length) h += `<div class="sh"><h2>MVP ladder</h2><button data-a="ladder">Full ladder ›</button></div><div class="list">${mv.slice(0, 3).map(mvpRow).join('')}</div>`;
   if (dd.perfs.length) { h += shH('Top performances', dd.perfs.length > 3, 'all') + `<div class="feed">${dd.perfs.slice(0, UI.more.all ? 10 : 3).map(perfRow).join('')}</div>`;
@@ -997,14 +1093,14 @@ function gameChat(g, s, b){
     const now = Date.now() / 1000; const list = out.filter(c => c.d <= now).sort((a, b) => b.d - a.d).slice(0, 200).map(c => Object.assign(c, { ago: agoS(now - c.d), age0: null }));
     return commentsH(id, { list, n: Math.round(list.length * 41.3) + 900, live: true }, teams, 'Game chat'); }
   const blow = Math.abs((s.rs || 0) - (s.hs || 0)) >= 18, top = b ? perfsOf(b, Object.assign({}, g, { fin: true })).sort((a, c) => c.fps - a.fps)[0] : null, tp = top ? PL[top.pid] || { name: top.n } : PLIST.find(p => p.tid === g.home), tp2 = PLIST.find(p => p.tid === g.road);
-  const th = liveThread(id + (s.pre ? '|pre' : ''), 'game', { L: tp ? lastName(tp.name) : 'him', L2: tp2 ? lastName(tp2.name) : 'other guy', T: T(g.home).name, O: T(g.road).name, D: Math.abs((s.rs || 0) - (s.hs || 0)), blowout: blow, close: s.fin && Math.abs((s.rs || 0) - (s.hs || 0)) <= 4, pre: !!s.pre, ago: agoTxt(g.date, '') }, s.fin ? 6 : 3, teams);
+  const th = liveThread(id + (s.pre ? '|pre' : ''), 'game', { tid: g.home, MARG: (s.hs || 0) - (s.rs || 0), fin: !!s.fin, L: tp ? lastName(tp.name) : 'him', L2: tp2 ? lastName(tp2.name) : 'other guy', T: T(g.home).name, O: T(g.road).name, D: Math.abs((s.rs || 0) - (s.hs || 0)), blowout: blow, close: s.fin && Math.abs((s.rs || 0) - (s.hs || 0)) <= 4, pre: !!s.pre, ago: agoTxt(g.date, '') }, s.fin ? 6 : 3, teams);
   return commentsH(id, th, teams, 'Game chat');
 }
 function vGame(v){
   const g = findGame(v.id), s = gState(g), b = boxOf(g); const G = Object.assign({}, g, s.fin && b ? { fin: true, rs: b.road.score, hs: b.home.score } : {});
   const segs = [['plays', 'Plays'], ['talk', 'Chat'], ['perf', 'Performances'], ['box', 'Box'], ['pick', 'Pick']];
   let body = '';
-  if (UI.gseg === 'plays') { const E = playsOf(g); const f = UI.pf === 'top' ? E.filter(x => !x.mk).sort((a, c) => c.s - a.s).slice(0, 20) : withBanners(E, x => UI.pf === 'all' || x.s >= 3).reverse();
+  if (UI.gseg === 'plays') { const E = playsOf(g); const f = UI.pf === 'top' ? E.filter(x => !x.mk && !x.nr).sort((a, c) => c.s - a.s).slice(0, 20) : withBanners(E, x => UI.pf === 'all' || x.s >= 3).reverse();
     body = E.length ? `<div class="chips" style="margin-top:12px"><button class="${UI.pf === 'key' ? 'on' : ''}" data-a="pf" data-v="key">Key plays</button><button class="${UI.pf === 'top' ? 'on' : ''}" data-a="pf" data-v="top">Highest rated</button><button class="${UI.pf === 'all' ? 'on' : ''}" data-a="pf" data-v="all">Every play</button></div><div class="feed">${f.map(playItem).join('')}</div>${!s.live ? '<p class="mu sm" style="margin-top:10px">Hoop Land keeps the play-by-play of each game’s last few minutes. Games you watch live have every play.</p>' : ''}` : `<div class="empty">${s.pre ? `Tip-off ${esc(s.txt)}. Every play shows up here, rated, while this game is on in Hoop Land.` : s.live ? 'Plays show up here as the game goes.' : 'Loading…'}</div>`; }
   else if (UI.gseg === 'perf') { const ps = perfsOf(b, G); body = ps.length ? `<div class="feed">${ps.sort((a, c) => c.fps - a.fps).slice(0, 12).map(perfRow).join('')}</div>` : '<div class="empty">Performances show up once the game starts.</div>'; }
   else if (UI.gseg === 'talk') body = gameChat(g, s, b);
@@ -1020,12 +1116,11 @@ function playCats(x){ const c = [], add = (k, w) => c.push([k, w]), t = x.txt ||
   if (x.made && x.three) { add(x.ft >= 29 ? 'bomb' : 'three', 5); if (x.g3 >= 3) add('threeN', 2); }
   else if (x.made && x.dunk) { add('dunk', 5); if (x.ast) add('lob', 3); }
   else if (x.made && x.lay) add('layup', 5);
-  else if (x.made && x.ftt) add(x.late && Math.abs(x.rs - x.hs) <= 5 ? 'ftClutch' : 'ft', 5);
+  else if (x.ftt) add(x.ftN && x.ftM < x.ftN / 2 ? 'ftrip_miss' : x.late && Math.abs(x.rs - x.hs) <= 5 ? 'ftrip_clutch' : 'ftrip', 5);
   else if (x.made) add('jumper', 5);
   else if (x.blk) add('block', 5);
   else if (x.stl) { add('steal', 4); add('to', 1); }
   else if (x.to) add('to', 5);
-  else if (/missed free throw/.test(t)) add('ftMiss', 5);
   else if (/missed .*3PT/.test(t)) add('miss3', 5);
   else if (/missed (layup|dunk)/.test(t)) add('missLay', 5);
   else if (/missed/.test(t)) add('missJ', 5);
@@ -1040,7 +1135,7 @@ function playCats(x){ const c = [], add = (k, w) => c.push([k, w]), t = x.txt ||
 function vPlay(v){
   const f = findPlay(v.id); if (!f) return '<div class="empty">This play isn’t loaded right now.</div>'; const x = f.x, p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid };
   const th = x.facts ? playThread(x) : { list: [], n: 0 }, r = reacts(x.id, x.s), pfId = x.date + '|' + x.pid, age = ageOf(x.id);
-  return `<div class="ph"><div class="sc">${lg(x.road, 'md')}<span class="n">${x.rs}-${x.hs}</span>${lg(x.home, 'md')}<span class="q">${qLabel(x.p, regOf())} ${clk(x.t)}</span><span class="rt">${vee(x.s)}</span></div>
+  return `<div class="ph"><div class="sc">${lg(x.road, 'md')}<span class="n">${x.rs}-${x.hs}</span>${lg(x.home, 'md')}<span class="q">${qLabel(x.p, regOf())} ${clk(x.t)}</span>${x.nr ? '' : `<span class="rt">${vee(x.s)}</span>`}</div>
     <div class="who">${face(Object.assign({}, p, { tid: x.tid }), 'width:76px;height:76px;font-size:24px')}<div style="min-width:0"><h1${x.winner ? ' class="win"' : ''}>${esc(x.title)}</h1><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}</div></div>
     ${(x.facts || []).length ? `<div class="facts">${x.facts.map(([e, t]) => `<div><span>${e}</span> ${esc(t)}</div>`).join('')}</div>` : ''}
     ${(x.tags || []).length ? `<div class="tags">${x.tags.map(t => `<span>${esc(typeof t === 'string' ? t : t.t)}</span>`).join('')}</div>` : ''}
@@ -1055,7 +1150,7 @@ function vPerf(v){
   const f = findPerf(v.id); if (!f) return '<div class="empty">Loading this performance…</div>'; const pf = f.pf, b = pf.b, p = PL[pf.pid] || { name: pf.n, c: T(pf.tid).c1 };
   const g = f.g, s = gState(g); const myPlays = playsOf(g).filter(x => x.pid === pf.pid && (x.made || x.blk || x.stl)).sort((a, c) => c.s - a.s);
   const L = lastName(p.name), good = pf.sc >= 4.2 && !((b.fga || 0) >= 10 && (b.fgm || 0) / b.fga < .35);
-  const th = liveThread(pf.id, 'perf', { FGM: b.fgm || 0, FGA: b.fga || 0, TO: b.to || 0, AS: b.ast || 0, L, F: p.name.split(' ')[0], T: T(pf.tid).name, O: T(pf.opp).name, N: b.pts || 0, P: pf.pos, R: b.reb || 0, X: 2 + (hash(pf.id) % 5), T2: lastName((PLIST.find(q => q.tid === pf.tid && q.pid !== pf.pid) || { name: 'him' }).name), good, ago: agoTxt(pf.date, '') }, pf.sc, [pf.tid, pf.opp]);
+  const th = liveThread(pf.id, 'perf', { tid: pf.tid, FGM: b.fgm || 0, FGA: b.fga || 0, TO: b.to || 0, AS: b.ast || 0, L, F: p.name.split(' ')[0], T: T(pf.tid).name, O: T(pf.opp).name, N: b.pts || 0, P: pf.pos, R: b.reb || 0, X: 2 + (hash(pf.id) % 5), T2: lastName((PLIST.find(q => q.tid === pf.tid && q.pid !== pf.pid) || { name: 'him' }).name), good, ago: agoTxt(pf.date, '') }, pf.sc, [pf.tid, pf.opp]);
   return `<div class="ph"><div class="sc">${lg(g.road, 'md')}<span class="n">${f.box.road.score}-${f.box.home.score}</span>${lg(g.home, 'md')}<span class="q">${esc(s.live ? s.txt : 'Final')}</span><span class="rt">${vee(pf.sc)}</span></div>
     <div class="who">${face(Object.assign({}, p, { tid: pf.tid }), 'width:76px;height:76px;font-size:24px')}<div><h1>${esc(p.name)}</h1><div class="l2">${esc(T(pf.tid).name)} · ${pf.pos} · ${pf.fps.toFixed(1)} fps</div></div></div>
     <div class="big3" style="margin-top:14px"><span><b>${b.pts || 0}</b><small>pts</small></span><span><b>${b.reb || 0}</b><small>reb</small></span><span><b>${b.ast || 0}</b><small>ast</small></span><span><b>${b.stl || 0}</b><small>stl</small></span><span><b>${b.blk || 0}</b><small>blk</small></span></div>
