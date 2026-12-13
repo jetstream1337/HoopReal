@@ -46,6 +46,7 @@ img.lg{object-fit:contain;border-radius:0}.lg.md{width:32px;height:32px;font-siz
 .play{display:flex;gap:12px;padding:13px 16px;border-bottom:1px solid #000;background:var(--row)}
 .play .q{font-size:13px;color:var(--mu);width:52px;flex:none;font-variant-numeric:tabular-nums;padding-top:2px}.play .m{flex:1;min-width:0}.play .t{font-weight:700;font-size:16px;line-height:1.25}.play .d{font-size:14px;color:var(--mu);margin-top:2px}
 .play .r{text-align:right;flex:none}.play .r b{display:flex;align-items:center;gap:3px;justify-content:flex-end;font-weight:700;font-size:16px}.play .r small{font-size:13px;color:var(--mu)}
+.win{color:var(--acc)}
 .tier{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.06em;border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:2px;text-transform:uppercase}
 .ph{padding:6px 0 14px}.ph .sc{display:flex;align-items:center;gap:6px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;flex-wrap:wrap}.ph .sc .n{color:var(--acc)}.ph .sc .q{color:var(--mu)}.ph .sc .c{color:var(--live)}.ph .sc .rt{margin-left:auto;font-weight:700;display:flex;gap:4px;align-items:center}
 .ph .who{display:flex;gap:14px;align-items:center;margin-top:10px}.ph h1{font-size:28px;font-weight:700;line-height:1.12;letter-spacing:-.02em}.ph .who .mu{font-size:19px;margin-top:4px}
@@ -933,7 +934,7 @@ function playItem(x){
   const when = age < 1e8 ? agoS(age) : agoTxt(x.date, '');
   return `<div class="pi" data-a="play" data-v="${esc(x.id)}" data-k="p${esc(x.id)}"><div class="av">${face(Object.assign({}, p, { tid: x.tid }), 'width:62px;height:62px;font-size:20px')}</div><div class="c">
     <div class="top">${lg(x.road, 'xs')}<span class="sc">${x.rs}-${x.hs}</span>${lg(x.home, 'xs')}<span>${qLabel(x.p, regOf())} ${clk(x.t)}${when ? ' · ' + when : ''}</span><span class="rt">${vee(x.s)}</span></div>
-    <div class="ti">${esc(x.title)}</div><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>
+    <div class="ti${x.winner ? ' win' : ''}">${esc(x.title)}</div><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>
     ${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}${x.fact ? `<div class="fx"><span>${x.fact[0]}</span> ${esc(x.fact[1])}</div>` : ''}${(x.tags || []).length ? `<div class="tg">${x.tags.slice(0, 3).map(t => esc(typeof t === 'string' ? t : t.t)).join(' ')}</div>` : ''}
     <div class="bar"><span>${IC.smile}${fmtK(r.n)}</span><span class="sp"></span><span>${IC.bubble}${fmtK(th.n)}</span><span>${IC.send}</span></div>
     ${top ? `<div class="rp">${IC.reply}${cavH(top.p, 24)}<span class="tx">${esc(top.txt)}</span></div>` : ''}</div></div>`;
@@ -1040,7 +1041,7 @@ function vPlay(v){
   const f = findPlay(v.id); if (!f) return '<div class="empty">This play isn’t loaded right now.</div>'; const x = f.x, p = PL[x.pid] || { name: x.who, c: T(x.tid).c1, tid: x.tid };
   const th = x.facts ? playThread(x) : { list: [], n: 0 }, r = reacts(x.id, x.s), pfId = x.date + '|' + x.pid, age = ageOf(x.id);
   return `<div class="ph"><div class="sc">${lg(x.road, 'md')}<span class="n">${x.rs}-${x.hs}</span>${lg(x.home, 'md')}<span class="q">${qLabel(x.p, regOf())} ${clk(x.t)}</span><span class="rt">${vee(x.s)}</span></div>
-    <div class="who">${face(Object.assign({}, p, { tid: x.tid }), 'width:76px;height:76px;font-size:24px')}<div style="min-width:0"><h1>${esc(x.title)}</h1><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}</div></div>
+    <div class="who">${face(Object.assign({}, p, { tid: x.tid }), 'width:76px;height:76px;font-size:24px')}<div style="min-width:0"><h1${x.winner ? ' class="win"' : ''}>${esc(x.title)}</h1><div class="l1 ${x.oob ? 'g' : ''}">${esc(subLine(x, shortName(p.name)))}</div>${x.ast && x.made && !x.ftt ? `<div class="l2">${esc(shortName(x.ast))} · ${x.ga} ast</div>` : ''}</div></div>
     ${(x.facts || []).length ? `<div class="facts">${x.facts.map(([e, t]) => `<div><span>${e}</span> ${esc(t)}</div>`).join('')}</div>` : ''}
     ${(x.tags || []).length ? `<div class="tags">${x.tags.map(t => `<span>${esc(typeof t === 'string' ? t : t.t)}</span>`).join('')}</div>` : ''}
     <p class="mu" style="font-size:15px;padding:4px 0 0">${esc(x.txt)}</p>
